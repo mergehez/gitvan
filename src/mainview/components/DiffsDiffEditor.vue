@@ -4,7 +4,9 @@ import {
     UnresolvedFile,
     VirtualizedFileDiff,
     Virtualizer,
+    hydratePartialDiff,
     parseDiffFromFile,
+    parsePatchFiles,
     type ChangeContent,
     type FileContents,
     type FileDiffMetadata,
@@ -27,6 +29,8 @@ const props = defineProps<{
     pathForLanguage?: string;
     original?: string;
     modified?: string;
+    /** The git patch of the same change, which the renderer reuses when recomputing it from both sides is too expensive. */
+    patch?: string;
     /** Comparable view of both sides, supplied by the owner so they are normalized only once. */
     normalizedOriginal?: string;
     normalizedModified?: string;
@@ -102,13 +106,69 @@ function createFile(name: string, contents: string): FileContents {
     return { name, contents };
 }
 
+/**
+ * Recomputing a diff from both files is quadratic in the number of changed lines (`@pierre/diffs`
+ * uses a Myers line diff): a 25k-line file that rewrites every line blocked the renderer for over a
+ * minute. This budget turns that recomputation into the cheap parse of the git patch the backend
+ * already sent, which costs the same no matter how much changed.
+ */
+const recomputedDiffLineWorkBudget = 2_000_000;
+
+function countDiffLines(value: string) {
+    return value === '' ? 0 : value.split('\n').length;
+}
+
+function countPatchChangedLines(patch: string) {
+    let changed = 0;
+
+    for (const line of patch.split('\n')) {
+        if (line.startsWith('+') || line.startsWith('-')) {
+            changed += 1;
+        }
+    }
+
+    return changed;
+}
+
+/**
+ * The parsed patch is a partial diff: it carries git's hunks, not both files. Hydrating it with
+ * the full contents restores the line arrays the edit session and full-file mode need, without
+ * running the line diff again.
+ */
+function parsePatchDiff(name: string, original: string, modified: string, patch: string) {
+    const fileDiff = parsePatchFiles(patch, undefined, true)[0]?.files[0];
+
+    if (!fileDiff) {
+        return undefined;
+    }
+
+    try {
+        return hydratePartialDiff('merge', fileDiff, { oldFile: createFile(name, original), newFile: createFile(name, modified) });
+    } catch {
+        return undefined;
+    }
+}
+
+function reusesPatchDiff(original: string, modified: string, patch: string | undefined) {
+    // A one-sided diff (an untracked or deleted file) is linear to compute, so it keeps the
+    // normalizing path.
+    if (!patch || original === '' || modified === '') {
+        return false;
+    }
+
+    const changedLines = countPatchChangedLines(patch);
+
+    return changedLines * (countDiffLines(original) + countDiffLines(modified)) > recomputedDiffLineWorkBudget;
+}
+
 function createRenderedDiff(
     name: string,
     original: string,
     modified: string,
     ignoredChars: string,
     showWhitespaceChanges: boolean,
-    normalizedPair?: { original: string; modified: string }
+    normalizedPair?: { original: string; modified: string },
+    patch?: string
 ) {
     const hideWhitespace = !showWhitespaceChanges;
     const ignoreOptions = { sortModuleImports: isJavaScriptTypeScriptPath(name) };
@@ -119,10 +179,11 @@ function createRenderedDiff(
     const hideDecorations = original !== modified && !hasVisibleChanges;
 
     if (!hasVisibleChanges) {
-        return { renderedDiff: null, hasVisibleChanges: false, hideDecorations };
+        return { renderedDiff: null, hasVisibleChanges: false, hideDecorations, heavyDiff: false };
     }
 
-    const rawDiff = parseDiffFromFile(createFile(name, original), createFile(name, modified));
+    const patchDiff = reusesPatchDiff(original, modified, patch) && patch ? parsePatchDiff(name, original, modified, patch) : undefined;
+    const rawDiff = patchDiff ?? parseDiffFromFile(createFile(name, original), createFile(name, modified));
     const rawHunks: (ChangeContent & { hunkSpecs: string; diffsHunkIdx: number })[] = [];
 
     for (let hunkIdx = 0; hunkIdx < rawDiff.hunks.length; hunkIdx++) {
@@ -148,7 +209,7 @@ function createRenderedDiff(
         deletionLines: rawDiff.deletionLines,
     };
 
-    return { renderedDiff, hasVisibleChanges: true, hideDecorations: false };
+    return { renderedDiff, hasVisibleChanges: true, hideDecorations: false, heavyDiff: patchDiff !== undefined };
 }
 
 const diffState = computed(() => {
@@ -158,12 +219,16 @@ const diffState = computed(() => {
     const normalizedPair =
         props.normalizedOriginal !== undefined && props.normalizedModified !== undefined ? { original: props.normalizedOriginal, modified: props.normalizedModified } : undefined;
 
-    return createRenderedDiff(name, original, modified, props.diffIgnoredChars ?? '', props.showWhitespaceChanges ?? false, normalizedPair);
+    return createRenderedDiff(name, original, modified, props.diffIgnoredChars ?? '', props.showWhitespaceChanges ?? false, normalizedPair, props.patch);
 });
 
 type DiffOptions = UnresolvedFileOptions<undefined> & Pick<FileDiffOptions<undefined, undefined>, 'diffStyle'>;
 const diffOptions = computed<DiffOptions>(() => {
     const shouldHideDecorations = diffState.value.hideDecorations;
+    // Word-level highlighting marks every changed token, and the highlighter verifies those
+    // decorations pairwise: on a diff this large that quadratic pass blocked the renderer for
+    // seconds. Line-level indicators keep the diff readable without it.
+    const hidesWordHighlights = diffState.value.heavyDiff;
     const isConflict = Boolean(props.conflictFile);
 
     const base: DiffOptions = {
@@ -175,7 +240,7 @@ const diffOptions = computed<DiffOptions>(() => {
         expandUnchanged: props.diffViewMode === 'full-file',
         collapsedContextThreshold: 1,
         hunkSeparators: 'line-info-basic' as const,
-        lineDiffType: shouldHideDecorations ? ('none' as const) : ('word-alt' as const),
+        lineDiffType: shouldHideDecorations || hidesWordHighlights ? ('none' as const) : ('word-alt' as const),
         diffIndicators: shouldHideDecorations ? ('none' as const) : ('bars' as const),
         disableBackground: shouldHideDecorations,
         useTokenTransformer: true,
@@ -412,7 +477,11 @@ let anchoredSignature = '';
  * first and last rendered row cover a windowed renderer, whose rows change as the view scrolls.
  */
 function anchorSignature(patch: string, firstRenderedLine: string | null, lastRenderedLine: string | null, renderedCount: number, hunkCount: number) {
-    return [renderEpoch, renderedNodeEpoch, props.original ?? '', props.modified ?? '', patch, firstRenderedLine, lastRenderedLine, renderedCount, hunkCount].join('\u0000');
+    // The contents are identified by their size: a changed diff bumps `renderEpoch` first, so the
+    // full text does not have to be joined into a signature on every scroll render.
+    return [renderEpoch, renderedNodeEpoch, props.original?.length ?? 0, props.modified?.length ?? 0, patch, firstRenderedLine, lastRenderedLine, renderedCount, hunkCount].join(
+        '\u0000'
+    );
 }
 
 function setHunkAnchors() {
@@ -781,6 +850,7 @@ watch(
         () => props.diffViewMode,
         () => props.diffIgnoredChars,
         () => props.showWhitespaceChanges,
+        () => props.patch,
         () => settings.state.diffViewWrap,
     ],
     () => {

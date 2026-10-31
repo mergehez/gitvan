@@ -13,6 +13,8 @@ export type DiffViewerState = {
     title: string;
     original: string;
     modified: string;
+    /** The git patch of the change, reused when re-diffing both sides would block the renderer. */
+    patch: string;
     pathForLanguage: string;
     previewMessage: string | undefined;
     onlyWhitespaceChanges: boolean;
@@ -81,6 +83,7 @@ export function useDiffViewer(diff: MaybeRefOrGetter<FileDiffData | undefined>) 
             title: currentDiff.path,
             original: currentDiff.entry.original,
             modified: currentDiff.entry.modified,
+            patch: currentDiff.entry.patch,
             pathForLanguage: currentDiff.path,
             previewMessage: currentDiff.entry.previewMessage,
             onlyWhitespaceChanges: isComparable && hasOnlyWhitespaceChanges(currentDiff.entry.original, currentDiff.entry.modified),

@@ -26,6 +26,8 @@ const pierre = vi.hoisted(() => {
         cleanup: vi.fn(),
         virtualizerCleanup: vi.fn(),
         diffOverride: undefined as any,
+        patchDiff: undefined as any,
+        parsedPatches: [] as string[],
     };
 
     function splitLines(contents: string) {
@@ -197,6 +199,18 @@ const pierre = vi.hoisted(() => {
     }
 
     const parseDiffFromFile = vi.fn((oldFile: any, newFile: any) => state.diffOverride ?? buildParsedDiff(oldFile?.contents ?? '', newFile?.contents ?? ''));
+    const parsePatchFiles = vi.fn((patch: string) => {
+        state.parsedPatches.push(patch);
+
+        return [{ files: [state.patchDiff ?? { hunks: [], deletionLines: [], additionLines: [], name: 'file.txt', isPartial: true }] }];
+    });
+    const hydratePartialDiff = vi.fn((_mode: string, fileDiff: any, files: { oldFile?: any; newFile?: any }) => {
+        fileDiff.isPartial = false;
+        fileDiff.deletionLines = splitLines(files.oldFile?.contents ?? '');
+        fileDiff.additionLines = splitLines(files.newFile?.contents ?? '');
+
+        return fileDiff;
+    });
     const resolveEditorCommandFromKeyboardEvent = vi.fn(() => undefined);
 
     function reset() {
@@ -208,9 +222,13 @@ const pierre = vi.hoisted(() => {
         state.editors.length = 0;
         state.lastOptions = undefined;
         state.diffOverride = undefined;
+        state.patchDiff = undefined;
+        state.parsedPatches.length = 0;
         state.cleanup.mockClear();
         state.virtualizerCleanup.mockClear();
         parseDiffFromFile.mockClear();
+        parsePatchFiles.mockClear();
+        hydratePartialDiff.mockClear();
     }
 
     function makeChangeDiff(
@@ -234,6 +252,8 @@ const pierre = vi.hoisted(() => {
         Virtualizer: MockVirtualizer,
         Editor: MockEditor,
         parseDiffFromFile,
+        parsePatchFiles,
+        hydratePartialDiff,
         resolveEditorCommandFromKeyboardEvent,
         reset,
         makeChangeDiff,
@@ -246,6 +266,8 @@ vi.mock('@pierre/diffs', () => ({
     VirtualizedFileDiff: pierre.VirtualizedFileDiff,
     Virtualizer: pierre.Virtualizer,
     parseDiffFromFile: pierre.parseDiffFromFile,
+    parsePatchFiles: pierre.parsePatchFiles,
+    hydratePartialDiff: pierre.hydratePartialDiff,
 }));
 
 vi.mock('@pierre/diffs/edit', () => ({
@@ -376,6 +398,43 @@ describe('DiffsDiffEditor rendering', () => {
         expect(pierre.state.lastOptions.lineDiffType).toBe('none');
         expect(pierre.state.lastOptions.diffIndicators).toBe('none');
         expect(pierre.state.lastOptions.disableBackground).toBe(true);
+    });
+
+    it('reuses the git patch instead of re-diffing a file that rewrites every line', () => {
+        const lineCount = 2_000;
+        const original = Array.from({ length: lineCount }, (_, index) => `export const old_${index} = "${index}";`).join('\n');
+        const modified = Array.from({ length: lineCount }, (_, index) => `export const new_${index} = "${index}";`).join('\n');
+        const patch = `--- a/big.ts\n+++ b/big.ts\n@@ -1,${lineCount} +1,${lineCount} @@\n${original
+            .split('\n')
+            .map((line) => `-${line}`)
+            .join('\n')}\n${modified
+            .split('\n')
+            .map((line) => `+${line}`)
+            .join('\n')}\n`;
+
+        const wrapper = mountEditor({ original, modified, pathForLanguage: 'big.ts', patch });
+
+        // The line diff behind `parseDiffFromFile` is quadratic, so the patch the backend already
+        // sent is the only affordable source for a diff this large.
+        expect(pierre.parsePatchFiles).toHaveBeenCalledWith(patch, undefined, true);
+        expect(pierre.hydratePartialDiff).toHaveBeenCalledTimes(1);
+        expect(pierre.parseDiffFromFile).not.toHaveBeenCalled();
+        expect(pierre.state.renderCalls).toHaveLength(1);
+        expect(pierre.state.renderCalls[0].fileDiff.additionLines).toHaveLength(lineCount);
+
+        // Word-level decorations are pairwise verified, which blocks on a diff this large.
+        expect(pierre.state.lastOptions.lineDiffType).toBe('none');
+        expect(pierre.state.lastOptions.diffIndicators).toBe('bars');
+
+        wrapper.unmount();
+    });
+
+    it('keeps recomputing the diff while the rewrite stays small', () => {
+        mountEditor({ patch: FULL_PATCH });
+
+        expect(pierre.parseDiffFromFile).toHaveBeenCalledTimes(1);
+        expect(pierre.parsePatchFiles).not.toHaveBeenCalled();
+        expect(pierre.state.lastOptions.lineDiffType).toBe('word-alt');
     });
 
     it('treats a whitespace-only edit as changed only when whitespace changes are shown', async () => {

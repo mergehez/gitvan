@@ -112,6 +112,7 @@ function onVisibleDiffChange(hasVisibleChanges: boolean | undefined) {
             v-else
             :original="state?.original"
             :modified="state?.modified"
+            :patch="state?.patch"
             :normalized-original="state?.normalizedOriginal"
             :normalized-modified="state?.normalizedModified"
             :path-for-language="state?.pathForLanguage"

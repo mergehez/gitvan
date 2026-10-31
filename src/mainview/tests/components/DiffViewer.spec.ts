@@ -62,13 +62,17 @@ const diffsDiffEditorStub = defineComponent({
             type: String,
             default: '',
         },
+        patch: {
+            type: String,
+            default: '',
+        },
         hunkActionsConfig: {
             type: Object,
             default: undefined,
         },
     },
     template:
-        '<div data-testid="diffs-diff-editor" :data-has-hunk-config="String(Boolean(hunkActionsConfig))" :data-diff-ignored-chars="diffIgnoredChars" :data-normalized-original="normalizedOriginal" :data-normalized-modified="normalizedModified">Diffs</div>',
+        '<div data-testid="diffs-diff-editor" :data-has-hunk-config="String(Boolean(hunkActionsConfig))" :data-diff-ignored-chars="diffIgnoredChars" :data-normalized-original="normalizedOriginal" :data-normalized-modified="normalizedModified" :data-patch="patch">Diffs</div>',
 });
 
 const monacoEditorSettingsButtonStub = {
@@ -76,7 +80,7 @@ const monacoEditorSettingsButtonStub = {
     template: '<button type="button" data-testid="monaco-editor-settings">Settings</button>',
 };
 
-function mountDiffViewer(onlyWhitespaceChanges: boolean, noActualChange = false, hunkActionsConfig?: HunkActionsConfig) {
+function mountDiffViewer(onlyWhitespaceChanges: boolean, noActualChange = false, hunkActionsConfig?: HunkActionsConfig, patch = '') {
     const original = 'one\nline\n';
     const modified = onlyWhitespaceChanges ? 'one\nline  \n' : 'one\nchanged\n';
 
@@ -86,6 +90,7 @@ function mountDiffViewer(onlyWhitespaceChanges: boolean, noActualChange = false,
                 title: 'README.md',
                 original,
                 modified,
+                patch,
                 pathForLanguage: 'README.md',
                 previewMessage: undefined,
                 onlyWhitespaceChanges,
@@ -164,6 +169,12 @@ describe('DiffViewer', () => {
         const wrapper = mountDiffViewer(false);
 
         expect(wrapper.get('[data-testid="diffs-diff-editor"]').attributes('data-diff-ignored-chars')).toBe(',;"\'');
+    });
+
+    it('passes the git patch through to the diff renderer', () => {
+        const wrapper = mountDiffViewer(false, false, undefined, '--- a/README.md\n+++ b/README.md\n@@ -1 +1 @@\n-one\n+changed\n');
+
+        expect(wrapper.get('[data-testid="diffs-diff-editor"]').attributes('data-patch')).toContain('@@ -1 +1 @@');
     });
 
     it('hands the comparable pair to the diff renderer instead of letting it normalize again', () => {

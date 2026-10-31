@@ -23,6 +23,9 @@ implemented. Do not store benchmark numbers or implementation detail in **Done**
 
 ## Done
 
+- Reused the git patch the backend already sends when recomputing a diff from both files would cost
+  too much, and dropped word-level decorations for those diffs: selecting a huge rewritten file no
+  longer freezes the app. Guarded by `DiffsDiffEditor.spec.ts` and `playwright/large-diff.spec.ts`.
 - **[SPEC] Fixed "Gitvan quits immediately after launch"**: the packaged app was unsigned, so macOS refused
   its renamed helper bundles the Chromium sandbox, and the release's `fs.cp` install rewrote the bundle's
   framework symlinks into absolute paths into `build/`. `electronConfig.afterPack` now ad-hoc signs the

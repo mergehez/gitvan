@@ -199,8 +199,9 @@ times out, investigate rather than raising it (`AGENTS.md`).
   `partial-changes`, `cosmetics`, `empty`, `wide-tree`. Registered in `sandboxResetScripts`
   (`services/app.ts`); the generated repos are gitignored and always recreated by the run.
 - Windowing needs more rows than a lab ships: `file-tree-windowing.spec.ts` writes 1000 files into
-  `partial-changes-lab/repo` (and stages a slice), `large-diff.spec.ts` writes a 14k-line JSON, and the
-  Explorer case uses `wide-tree`'s 400 committed files. Each removes what it added in `afterAll`.
+  `partial-changes-lab/repo` (and stages a slice), `large-diff.spec.ts` writes a 14k-line JSON plus a
+  12k-line tracked file that rewrites every line (the shape whose diff is quadratic to recompute), and
+  the Explorer case uses `wide-tree`'s 400 committed files. Each removes what it added in `afterAll`.
 - A panel scroller has no height until the layout settles. A spec that scrolls one first waits for
   `scrollHeight > clientHeight`, or the offset clamps to zero and the window never moves.
 - The provider stub (`support/providerStub.ts`, port 5278) answers OAuth/token calls; the native picker
