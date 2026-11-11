@@ -1132,6 +1132,11 @@ export const app = {
         db.assignRepoTerminal(ps.repoId, ps.terminalPath);
         return buildMutationResult();
     },
+    clearGitLocks: async (ps: { repoId: number }) => {
+        const repo = requireRepo(ps.repoId);
+
+        return git.clearGitLockFiles(repo.path);
+    },
     getChanges: async (ps: { repoId: number; ignoredChars?: string; showWhitespaceChanges?: boolean }): Promise<RepoChangesData> => {
         const settings = app.getEditorSettings();
 

@@ -29,6 +29,7 @@ const unknownRepoId = 987_654;
  * message the renderer recognises instead.
  */
 const repoScopedCalls: Array<[string, (repoId: number) => Promise<unknown>]> = [
+    ['clearGitLocks', (repoId) => app.clearGitLocks({ repoId })],
     ['getChanges', (repoId) => app.getChanges({ repoId })],
     ['getFileDiff', (repoId) => app.getFileDiff({ repoId, path: 'a.txt', kind: 'unstaged' })],
     ['getStashes', (repoId) => app.getStashes({ repoId })],

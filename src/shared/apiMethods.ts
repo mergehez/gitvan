@@ -6,6 +6,7 @@ export const apiMethods = [
     'assignRepoAccount',
     'assignRepoTerminal',
     'checkoutBranch',
+    'clearGitLocks',
     'cloneTrackedRepo',
     'closeIntegratedTerminalSession',
     'commitMerge',

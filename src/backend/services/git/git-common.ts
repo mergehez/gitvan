@@ -1,6 +1,7 @@
 import { chmodSync, existsSync, mkdirSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import { gitLockErrorMessage } from '../../../shared/gitErrors.js';
 import { repositoryNotFoundMessage } from '../../../shared/repositoryErrors.js';
 import { executeCommand } from '../../../electronUtils/executeCommand.js';
 import { invalidateRepoSidebarStatus } from '../repoStatusCache.js';
@@ -126,8 +127,8 @@ function toGitCommandError(error: unknown, args: string[], cwd: string) {
  * the git output.
  */
 function friendlyGitErrorMessage(details: string) {
-    if (/(unable to create [^\n]*\.lock[^\n]*file exists|another git process seems to be running)/i.test(details)) {
-        return "Another Git program is using this repository, so this action could not be completed. Wait for it to finish and try again; if nothing else is running, delete the stale .lock file in the repository's .git folder.";
+    if (/(unable to create [^\n]*\.lock[^\n]*file exists|could not lock [^\n]*file exists|another git process seems to be running)/i.test(details)) {
+        return gitLockErrorMessage;
     }
 
     return details;
