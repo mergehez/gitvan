@@ -104,6 +104,20 @@ describe('useTasks', () => {
         expect(tasks.errorMessage).toBeUndefined();
     });
 
+    it('remembers which repository the failed operation was for', async () => {
+        requestHandlers.set('commitRepo', async () => {
+            throw new Error('commit failed');
+        });
+
+        await expect(commitRepo.run({ repoId: 42 })).rejects.toThrow('commit failed');
+
+        expect(tasks.errorRepoId).toBe(42);
+
+        tasks.dismissError();
+
+        expect(tasks.errorRepoId).toBeUndefined();
+    });
+
     it('clears the previous error when the same operation runs again', async () => {
         requestHandlers.set('commitRepo', async () => {
             throw new Error('first failure');

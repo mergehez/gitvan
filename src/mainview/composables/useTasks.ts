@@ -3,10 +3,30 @@ import type { AppClientRequestApi as Api } from '../../electron/main.ts';
 import { apiMethods } from '../../shared/apiMethods';
 import { appClientRpc } from '../appClient.ts';
 
+type TaskError = {
+    message: string;
+    /** The repository the failed request was scoped to, when it carried one. */
+    repoId?: number;
+};
+
 // Only the keys currently in flight are kept, so the bookkeeping stays bounded by the
 // number of concurrent operations instead of growing by one entry per path and commit.
 const runningOperations = reactive(new Set<string>());
-const errors = reactive({} as Record<string, string | undefined>);
+const errors = reactive({} as Record<string, TaskError | undefined>);
+
+function repoIdFromParams(ps: unknown) {
+    if (!ps || typeof ps !== 'object' || !('repoId' in ps)) {
+        return undefined;
+    }
+
+    const repoId = (ps as { repoId?: unknown }).repoId;
+
+    return typeof repoId === 'number' ? repoId : undefined;
+}
+
+function firstError() {
+    return Object.values(errors).find((entry) => !!entry);
+}
 
 const longRunningOperations = ref<string[]>([]);
 function updateLongRunningOperations() {
@@ -29,7 +49,10 @@ export function useAsyncTask2<TMethod extends Api[keyof Api], TParams = Paramete
         try {
             return await (method as any)(ps);
         } catch (error) {
-            errors[methodName] = error instanceof Error ? error.message : String(error);
+            errors[methodName] = {
+                message: error instanceof Error ? error.message : String(error),
+                repoId: repoIdFromParams(ps),
+            };
             throw error;
         } finally {
             clearTimeout(longRunningTimer);
@@ -44,7 +67,7 @@ export function useAsyncTask2<TMethod extends Api[keyof Api], TParams = Paramete
             const finalKey = identifier ? `${methodName}:${identifier}` : methodName;
             return runningOperations.has(finalKey);
         },
-        errorMessage: errors[methodName],
+        errorMessage: errors[methodName]?.message,
         clearError: () => (errors[methodName] = undefined),
     };
 }
@@ -67,7 +90,10 @@ export const tasks = reactive({
     ..._tasks,
 
     get errorMessage(): string | undefined {
-        return Object.values(errors).find((t) => !!t);
+        return firstError()?.message;
+    },
+    get errorRepoId(): number | undefined {
+        return firstError()?.repoId;
     },
     dismissError() {
         Object.values(_tasks).forEach((v) => v.clearError());
