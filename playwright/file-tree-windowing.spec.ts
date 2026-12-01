@@ -5,6 +5,10 @@ import { fileURLToPath } from 'url';
 import type { Locator, Page } from '@playwright/test';
 import { expect, openSandboxRepo, test } from './support/sandbox';
 
+// Give the changes panel enough height that its sections do not become a second scroller; the tree
+// virtualizes against the panel, which is what this spec is about.
+test.use({ viewport: { width: 1280, height: 1000 } });
+
 /**
  * The labs ship only a handful of changed files, so windowing never engages in them. This spec
  * grows the partial-changes lab on disk — `sandbox/partial-changes-lab/repo` is git-ignored and
