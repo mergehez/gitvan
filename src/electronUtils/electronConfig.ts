@@ -49,6 +49,9 @@ export const electronConfig: Configuration = {
         allowToChangeInstallationDirectory: true,
     },
     nodeGypRebuild: false,
+    // better-sqlite3 and node-pty are N-API builds with win32 prebuilds. The source rebuild would
+    // need Python and MSVC on the packaging machine, which a Windows release host does not have.
+    npmRebuild: process.platform !== 'win32',
     // `mac.identity: null` means electron-builder does not sign at all, and the bundle it leaves
     // behind cannot start Chromium's helper processes on macOS (see `signMacApp.ts`). This runs
     // after the app is packed and before any signing electron-builder would do.
