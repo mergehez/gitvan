@@ -33,6 +33,21 @@ export const electronConfig: Configuration = {
         gatekeeperAssess: false,
         identity: null,
     },
+    win: {
+        target: [
+            {
+                target: 'nsis',
+                arch: ['x64', 'arm64'],
+            },
+        ],
+        icon: 'assets/icon.png',
+        artifactName: '${name}-${version}-windows-${arch}.${ext}',
+    },
+    nsis: {
+        oneClick: false,
+        perMachine: false,
+        allowToChangeInstallationDirectory: true,
+    },
     nodeGypRebuild: false,
     // `mac.identity: null` means electron-builder does not sign at all, and the bundle it leaves
     // behind cannot start Chromium's helper processes on macOS (see `signMacApp.ts`). This runs

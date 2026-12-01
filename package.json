@@ -19,7 +19,8 @@
     "main": "dist-electron/main.cjs",
     "scripts": {
         "build": "bun install && vite build && bun run build:electron",
-        "build:electron": "electron-builder build --config electron.config.js --arm64",
+        "build:electron": "electron-builder build --config electron.config.js",
+        "build:electron:win": "electron-builder build --config electron.config.js --win",
         "dev": "bun scripts/dev.ts",
         "dev2": "bun scripts/dev.ts --mode desktop",
         "test:ui": "vitest run",

@@ -1,6 +1,6 @@
 import { mkdtempSync } from 'fs';
 import { tmpdir } from 'os';
-import { join } from 'path';
+import { delimiter, join } from 'path';
 import { defineConfig } from '@playwright/test';
 import { installFakeKeychain } from './support/fakeKeychain';
 
@@ -21,9 +21,11 @@ process.env.PLAYWRIGHT_PROVIDER_STUB_BASE = providerStubBase;
 const e2eDataDir = mkdtempSync(join(tmpdir(), 'gitvan-electron-run-'));
 process.env.GITVAN_E2E_DATA_DIR = e2eDataDir;
 
-// Creating an account writes to the macOS keychain, which a run cannot undo afterwards. A fake
-// `security` on PATH keeps those writes in a temp directory, exactly as the browser run does.
-installFakeKeychain();
+// Creating an account writes to the system credential store, which a run cannot undo afterwards.
+// The workers inherit this process's environment, so the fake `security` also answers the packaged
+// app; Windows keeps its DPAPI files under the run's own APP_DATA_DIR.
+const fakeKeychainBinDir = installFakeKeychain();
+process.env.PATH = `${fakeKeychainBinDir}${delimiter}${process.env.PATH ?? ''}`;
 
 export default defineConfig({
     // Paths in this file resolve relative to it, which is why `testDir` is not `./playwright`.

@@ -3,9 +3,11 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 
 /**
- * The browser run creates and removes real accounts, and the macOS keychain is the one boundary it
- * cannot reset afterwards. `auth.ts` shells out to `security`, so the run gets a fake one earlier
- * on PATH that keeps its entries in a temp directory instead of the login keychain.
+ * The browser run creates and removes real accounts. On macOS `auth.ts` shells out to `security`,
+ * and the login keychain is the one boundary a run cannot reset afterwards, so the run gets a fake
+ * one earlier on PATH that keeps its entries in a temp directory instead.
+ *
+ * Windows has nothing to fake: the DPAPI files live under the run's own `APP_DATA_DIR`.
  *
  * Returns the directory to prepend to PATH.
  */
@@ -13,6 +15,10 @@ export function installFakeKeychain(): string {
     const binDir = mkdtempSync(join(tmpdir(), 'gitvan-fake-keychain-'));
     const storeDir = join(binDir, 'store');
     const scriptPath = join(binDir, 'security');
+
+    if (process.platform === 'win32') {
+        return binDir;
+    }
 
     mkdirSync(storeDir, { recursive: true });
 

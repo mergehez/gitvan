@@ -74,8 +74,9 @@ test.describe('the Electron shell', () => {
             return flatten(Menu.getApplicationMenu()?.items ?? []);
         });
 
-        expect(menu.map((item) => item.label)).toEqual(expect.arrayContaining(['Gitvan', 'Edit', 'View']));
-        expect(menu.find((item) => item.label === 'Open Settings')).toMatchObject({ accelerator: 'CmdOrCtrl+,', trail: ['Gitvan'] });
+        const appMenuLabel = process.platform === 'darwin' ? 'Gitvan' : 'File';
+        expect(menu.map((item) => item.label)).toEqual(expect.arrayContaining([appMenuLabel, 'Edit', 'View']));
+        expect(menu.find((item) => item.label === 'Open Settings')).toMatchObject({ accelerator: 'CmdOrCtrl+,', trail: [appMenuLabel] });
         expect(menu.find((item) => item.label === 'Toggle Developer Tools')).toMatchObject({ accelerator: 'CmdOrCtrl+Alt+I', trail: ['View'] });
         expect(menu.find((item) => item.label === 'Reload')).toMatchObject({ accelerator: 'CmdOrCtrl+R', trail: ['View'] });
     });
@@ -86,8 +87,9 @@ test.describe('the Electron shell', () => {
         expect(await page.getByText('Settings', { exact: true }).count()).toBe(0);
 
         await app.evaluate(({ Menu }) => {
-            const gitvan = Menu.getApplicationMenu()?.items.find((item) => item.label === 'Gitvan');
-            gitvan?.submenu?.items.find((item) => item.label === 'Open Settings')?.click();
+            const appMenuLabel = process.platform === 'darwin' ? 'Gitvan' : 'File';
+            const appMenu = Menu.getApplicationMenu()?.items.find((item) => item.label === appMenuLabel);
+            appMenu?.submenu?.items.find((item) => item.label === 'Open Settings')?.click();
         });
 
         const modal = page.getByRole('dialog');

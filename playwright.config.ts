@@ -1,6 +1,6 @@
 import { mkdtempSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
-import { join } from 'path';
+import { delimiter, join } from 'path';
 import { defineConfig } from '@playwright/test';
 import { installFakeKeychain } from './playwright/support/fakeKeychain';
 
@@ -23,8 +23,9 @@ process.env.GITVAN_E2E_DATA_DIR = e2eDataDir;
 process.env.PLAYWRIGHT_API_BASE = apiBaseUrl;
 process.env.PLAYWRIGHT_PROVIDER_STUB_BASE = providerStubBase;
 
-// Creating an account writes to the macOS keychain, which a run cannot undo afterwards. A fake
-// `security` on PATH keeps those writes in a temp directory.
+// Creating an account writes to the system credential store, which a run cannot undo afterwards.
+// On macOS a fake `security` on PATH keeps those writes in a temp directory; Windows already keeps
+// them under the run's own APP_DATA_DIR.
 const fakeKeychainBinDir = installFakeKeychain();
 
 // The pickers have no native host in browser dev mode, so the dev server answers them from a file
@@ -77,7 +78,7 @@ export default defineConfig({
                 GITVAN_PROVIDER_BASE: providerStubBase,
                 GITVAN_NATIVE_STUB_FILE: nativeStubFile,
                 // Prepended, so the fake `security` wins over the real one.
-                PATH: `${fakeKeychainBinDir}:${process.env.PATH ?? ''}`,
+                PATH: `${fakeKeychainBinDir}${delimiter}${process.env.PATH ?? ''}`,
             },
         },
     ],

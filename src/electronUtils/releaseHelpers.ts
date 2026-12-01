@@ -287,6 +287,12 @@ function prepareElectronEnv(shouldSign: boolean, shouldNotarize: boolean) {
 }
 
 async function main() {
+    // The signing, notarization and install steps are all macOS tools. A Windows build is an
+    // electron-builder run of its own (`bun run build:electron:win`).
+    if (process.platform !== 'darwin') {
+        throw new Error('The release script packages macOS only. Run `bun run build:electron:win` on Windows instead.');
+    }
+
     const shouldNotarize = process.argv.includes('--notarize');
     const shouldSign = shouldNotarize || process.argv.includes('--signed');
     const shouldInstall = !process.argv.includes('--no-install');
