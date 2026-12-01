@@ -202,7 +202,7 @@ function getDefaultTerminalEntries(): EditorSettings['terminals'] {
         return [
             { path: process.env.ComSpec || join(systemRoot, 'System32', 'cmd.exe'), label: 'cmd', locked: true },
             { path: join(systemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), label: 'PowerShell', locked: true },
-        ];
+        ].filter((terminal) => existsSync(terminal.path));
     }
 
     return [{ path: '/bin/sh', label: 'sh', locked: true }].filter((terminal) => existsSync(terminal.path));
@@ -255,7 +255,7 @@ function normalizeEditorSettings(value: unknown): EditorSettings {
         .filter((editor): editor is { path: string; label?: string } => typeof editor?.path === 'string' && editor.path.length > 0)
         .map((editor) => ({
             path: editor.path,
-            label: editor.label?.trim() || editor.path.split('/').pop() || editor.path,
+            label: editor.label?.trim() || editor.path.split(/[\\/]/).pop() || editor.path,
         }))
         .filter((editor, index, collection) => collection.findIndex((candidate) => candidate.path === editor.path) === index);
 
@@ -263,7 +263,7 @@ function normalizeEditorSettings(value: unknown): EditorSettings {
         .filter((terminal): terminal is { path: string; label?: string } => typeof terminal?.path === 'string' && terminal.path.length > 0)
         .map((terminal) => ({
             path: terminal.path,
-            label: terminal.label?.trim() || terminal.path.split('/').pop() || terminal.path,
+            label: terminal.label?.trim() || terminal.path.split(/[\\/]/).pop() || terminal.path,
             locked: getDefaultTerminalEntries().some((entry) => entry.path === terminal.path),
         }))
         .filter((terminal, index, collection) => collection.findIndex((candidate) => candidate.path === terminal.path) === index);
@@ -570,8 +570,11 @@ function requireRepo(repoId: number) {
 function resolveWithinRepo(repoPath: string, relativePath: string) {
     const root = resolve(repoPath);
     const resolved = resolve(root, relativePath);
+    // Windows paths are case-insensitive, so `C:\Repo` and `c:\repo` are the same root.
+    const comparableRoot = process.platform === 'win32' ? root.toLowerCase() : root;
+    const comparableResolved = process.platform === 'win32' ? resolved.toLowerCase() : resolved;
 
-    if (resolved !== root && !resolved.startsWith(`${root}${sep}`)) {
+    if (comparableResolved !== comparableRoot && !comparableResolved.startsWith(`${comparableRoot}${sep}`)) {
         throw new Error('The path is outside the repository.');
     }
 

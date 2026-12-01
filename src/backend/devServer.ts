@@ -31,7 +31,7 @@ function readNativePickerStub(): NativePickerStub {
 
 /** The label the native pickers derive from a chosen application path. */
 function applicationLabelFromPath(path: string) {
-    const label = path.split('/').pop() || path;
+    const label = path.split(/[\\/]/).pop() || path;
 
     return label.endsWith('.app') || label.endsWith('.exe') ? label.slice(0, -4) : label;
 }

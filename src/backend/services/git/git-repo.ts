@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync } from 'fs';
-import { basename, dirname } from 'path';
+import { basename, dirname, resolve } from 'path';
 import type { BranchesData, BranchSummary, RemoteOperation } from '../../../shared/types.js';
 import type { GitRemoteAuth } from './git-common.js';
 import { createRemoteGitEnv, createRemoteGitEnvForUrl, GitCommandError, resolveRemoteName, runGit } from './git-common.js';
@@ -87,7 +87,9 @@ export const repoGit = {
     async resolveGitRepo(inputPath: string) {
         const topLevelPath = await runGit(['rev-parse', '--show-toplevel'], inputPath);
 
-        return { name: basename(topLevelPath), path: topLevelPath };
+        // Git prints `C:/Users/...` on Windows while pickers hand out `C:\Users\...`; storing the
+        // resolved form keeps both spellings on one row.
+        return { name: basename(topLevelPath), path: resolve(topLevelPath) };
     },
     async cloneGitRepo(remoteUrl: string, destinationPath: string, auth?: GitRemoteAuth) {
         const normalizedRemoteUrl = remoteUrl.trim();

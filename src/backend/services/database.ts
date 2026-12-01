@@ -303,15 +303,21 @@ export function useDb() {
             });
         },
         upsertRepo(path: string, name: string, groupId?: number) {
-            const existing = db.prepare('SELECT id FROM repositories WHERE path = ?').get<{ id: number }>(path);
+            // Paths are case-insensitive on Windows, and the same repository can arrive with either
+            // casing from the picker or from `git rev-parse`.
+            const existing =
+                process.platform === 'win32'
+                    ? db.prepare('SELECT id FROM repositories WHERE path = ? COLLATE NOCASE').get<{ id: number }>(path)
+                    : db.prepare('SELECT id FROM repositories WHERE path = ?').get<{ id: number }>(path);
             const defaultAccount = db.prepare('SELECT id FROM accounts WHERE is_default = 1 ORDER BY id ASC LIMIT 1').get<{ id: number } | undefined>();
 
             if (existing) {
+                // The stored spelling follows the one used to open it, so the UI shows a native path.
                 if (groupId === undefined) {
                     // Re-adding a path we already track refreshes its name and keeps its group.
-                    db.prepare('UPDATE repositories SET name = ?, last_opened_at = CURRENT_TIMESTAMP WHERE id = ?').run(name, existing.id);
+                    db.prepare('UPDATE repositories SET name = ?, path = ?, last_opened_at = CURRENT_TIMESTAMP WHERE id = ?').run(name, path, existing.id);
                 } else {
-                    db.prepare('UPDATE repositories SET name = ?, last_opened_at = CURRENT_TIMESTAMP, group_id = ? WHERE id = ?').run(name, groupId, existing.id);
+                    db.prepare('UPDATE repositories SET name = ?, path = ?, last_opened_at = CURRENT_TIMESTAMP, group_id = ? WHERE id = ?').run(name, path, groupId, existing.id);
                 }
 
                 return existing.id;

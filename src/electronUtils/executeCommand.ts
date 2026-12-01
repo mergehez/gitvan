@@ -1,4 +1,4 @@
-import { spawn } from 'child_process';
+import { execFileSync, spawn } from 'child_process';
 import { currentRequestAbortSignal } from './requestContext.ts';
 
 type CommandParams = {
@@ -22,6 +22,8 @@ export async function executeCommand(params: CommandParams) {
         cwd: params.cwd,
         env: params.env,
         detached: params.detached === true,
+        // A console window would flash for every git and editor command on Windows.
+        windowsHide: true,
         stdio: [params.input !== undefined ? 'pipe' : 'ignore', 'pipe', 'pipe'],
     });
 
@@ -33,8 +35,26 @@ export async function executeCommand(params: CommandParams) {
     let timedOut = false;
     let abortReason: unknown;
     let killTimer: ReturnType<typeof setTimeout> | undefined;
+    let killed = false;
 
     const killChild = () => {
+        if (killed) return;
+        killed = true;
+
+        // Windows has no signals: TerminateProcess stops the direct child only, so a git process
+        // leaves the ssh/fetch it spawned behind unless the whole tree is killed.
+        if (process.platform === 'win32') {
+            if (!child.pid) return;
+
+            try {
+                execFileSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
+            } catch {
+                /* it exited between the check and the signal */
+            }
+
+            return;
+        }
+
         if (!child.killed) {
             child.kill('SIGKILL');
         }
