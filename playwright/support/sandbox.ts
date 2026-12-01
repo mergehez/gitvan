@@ -210,8 +210,9 @@ export type OpenSandboxRepoOptions = {
 };
 
 /**
- * Gives the test a known starting point: the sandbox labs recreated from their reset scripts and
- * the persisted settings back at their defaults. Every test opens the lab it needs, so no test
+ * Gives the test a known starting point: the lab it opens recreated from its reset script and the
+ * persisted settings back at their defaults. Only that lab is reset, because recreating all of them
+ * costs more than the spec that follows on Windows. Every test opens the lab it needs, so no test
  * depends on what an earlier one left behind and each one can run on its own.
  */
 export async function openSandboxRepo(page: Page, name: string, options: OpenSandboxRepoOptions = {}) {
@@ -220,18 +221,27 @@ export async function openSandboxRepo(page: Page, name: string, options: OpenSan
     await resetSpecAccounts();
     await resetOAuthProviderSettings();
     await resetRepoGroups();
-    await page.goto('/');
 
-    // The reset button lives in the sidebar, which only renders once the bootstrap has landed.
+    const reset = await probeApi('resetSandboxRepos', { folders: [name] });
+    if (reset.status !== 200) {
+        throw new Error(`Resetting the ${name} sandbox failed (${reset.status}): ${reset.body}`);
+    }
+
+    await page.goto('/');
+    await selectRepo(page, name, options.openChangesView ?? true);
+}
+
+/** Clicks the hidden sidebar control, which is the user-facing "reset every lab" path. */
+export async function resetSandboxesViaUi(page: Page) {
     const resetButton = page.locator('#hidden-reset-sandboxes');
     await expect(resetButton).toBeAttached();
 
     const resetFinished = page.waitForResponse((response) => response.url().includes('/api/resetSandboxRepos'));
     // The button is deliberately hidden, so it can only be triggered programmatically.
     await resetButton.dispatchEvent('click');
-    await resetFinished;
+    const response = await resetFinished;
 
-    await selectRepo(page, name, options.openChangesView ?? true);
+    expect(response.ok()).toBe(true);
 }
 
 /**
@@ -263,10 +273,7 @@ export const test = base.extend({
         }
 
         const unexpected = (await readHealth()).handlerErrors.filter(
-            (error) =>
-                !alreadyRecorded.has(error.seq) &&
-                !expectedErrorCodes.has(error.code) &&
-                !expectedErrorPatterns.some((pattern) => error.message.includes(pattern))
+            (error) => !alreadyRecorded.has(error.seq) && !expectedErrorCodes.has(error.code) && !expectedErrorPatterns.some((pattern) => error.message.includes(pattern))
         );
         expectedErrorPatterns.length = 0;
 

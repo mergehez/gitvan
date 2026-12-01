@@ -795,10 +795,19 @@ export const app = {
         invalidateAllUnpushedCommitSets();
         return buildBootstrap();
     },
-    resetSandboxRepos: async () => {
+    resetSandboxRepos: async (ps?: { folders?: string[] }) => {
         const labsPath = sandboxLabsPath;
         if (!labsPath) {
             throw new Error('The sandbox labs are only available when running from the Gitvan source checkout.');
+        }
+
+        // The browser fixture resets only the lab it opens, which keeps a serial Windows run inside
+        // its per-test timeout. The in-app button sends no folders and resets every lab.
+        const requestedFolders = Array.isArray(ps?.folders) && ps!.folders!.length > 0 ? new Set(ps!.folders!.map((folder) => folder.trim()).filter(Boolean)) : undefined;
+        const labsToReset = requestedFolders ? sandboxResetScripts.filter((sandbox) => requestedFolders.has(sandbox.folder)) : sandboxResetScripts;
+
+        if (labsToReset.length === 0) {
+            throw new Error('The requested sandbox lab could not be found.');
         }
 
         // The labs are recreated at paths that may already be cached.
@@ -810,8 +819,13 @@ export const app = {
             db.createGroup('Sandbox');
             groupSandbox = db.getGroupByName('Sandbox');
         }
-        // delete all repos in the sandbox group
-        const reposInSandbox = db.listRepos().filter((repo: RepoRow) => repo.group_id === groupSandbox!.id);
+        const resetPath = (value: string) => {
+            const resolved = resolve(value);
+
+            return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+        };
+        const resetPaths = new Set(labsToReset.map((sandbox) => resetPath(join(labsPath, sandbox.folder + '-lab', 'repo'))));
+        const reposInSandbox = db.listRepos().filter((repo: RepoRow) => repo.group_id === groupSandbox!.id && resetPaths.has(resetPath(repo.path)));
         for (const repo of reposInSandbox) {
             db.removeRepo(repo.id);
         }
@@ -833,7 +847,7 @@ export const app = {
         // the browser fixture's reset window on Windows, so they run together and only the database
         // rows are written one at a time.
         const resetLabs = await Promise.all(
-            sandboxResetScripts.map(async (sandbox) => {
+            labsToReset.map(async (sandbox) => {
                 const folderPath = join(labsPath, sandbox.folder + '-lab');
                 const scriptPath = join(folderPath, sandbox.script);
                 // The script deletes and recreates `repo` itself, so it runs from the lab folder:

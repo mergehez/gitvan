@@ -202,8 +202,10 @@ times out, investigate rather than raising it (`AGENTS.md`).
 
 - Import `test`/`expect` from `./support/sandbox`, never from `@playwright/test`: that fixture fails a test
   when the backend logged an unexpected error while it ran.
-- `openSandboxRepo(page, '<lab>')` resets the sandbox labs _and_ the persisted settings, then selects the
-  lab. Do not re-implement reset/selection.
+- `openSandboxRepo(page, '<lab>')` resets **that lab** and the persisted settings, then selects it. It
+  calls the reset API directly with `{ folders: [lab] }` because recreating all nine labs per test is
+  too slow on Windows; `resetSandboxesViaUi(page)` is the helper that clicks the hidden sidebar button
+  (all labs) for the spec that covers it. Do not re-implement reset/selection.
 - Sandbox labs: `merge-conflict`, `pull-conflict`, `pull-stash`, `push-rejected`, `deep-history`,
   `partial-changes`, `cosmetics`, `empty`, `wide-tree`. Registered in `sandboxResetScripts`
   (`services/app.ts`); the generated repos are gitignored and always recreated by the run.

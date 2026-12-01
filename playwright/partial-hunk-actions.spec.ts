@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
-import { expect, openSandboxRepo, test } from './support/sandbox';
+import { expect, openSandboxRepo, resetSandboxesViaUi, test } from './support/sandbox';
 
 test.describe('partial hunk actions', () => {
     async function expectNoErrorBanner(page: Page) {
@@ -54,6 +54,7 @@ test.describe('partial hunk actions', () => {
 
     test('reset sandboxes button works', async ({ page }) => {
         await openSandboxRepo(page, 'partial-changes');
+        await resetSandboxesViaUi(page);
     });
 
     test('shows hunk action buttons for unstaged file', async ({ page }) => {
