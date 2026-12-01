@@ -346,7 +346,7 @@ async function reorderAccounts({ item, fromIndex, toIndex }: { item: { id: numbe
                         />
                         <div class="rounded-xl border border-white/10 bg-x0/60 p-4 sm:col-span-2">
                             <p class="text-xs uppercase tracking-[0.18em] text-x7">Stored secret</p>
-                            <p class="mt-2 text-sm text-white">{{ selectedAccount.hasSecret ? 'Saved in macOS Keychain' : 'Not used' }}</p>
+                            <p class="mt-2 text-sm text-white">{{ selectedAccount.hasSecret ? 'Saved in secure storage' : 'Not used' }}</p>
                         </div>
                     </div>
 
@@ -407,7 +407,7 @@ async function reorderAccounts({ item, fromIndex, toIndex }: { item: { id: numbe
                     </div>
 
                     <p v-if="usesTokenAuth" class="mt-4 text-sm text-x7">
-                        Supported providers verify the token before the account is saved. Tokens are stored in macOS Keychain and used for HTTPS remote operations.
+                        Supported providers verify the token before the account is saved. Tokens are stored securely on this device and used for HTTPS remote operations.
                     </p>
                     <p v-else-if="usesOAuthAuth" class="mt-4 text-sm text-x7">
                         Device sign-in opens the provider in your browser and polls until authorization completes. GitHub and GitLab only.
