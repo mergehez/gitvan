@@ -35,7 +35,7 @@ function sidebarGroupSection(page: Page, name: string): Locator {
     return page.locator('section').filter({ has: page.locator('[data-testid^="file-tree-header-"]').filter({ hasText: name }) });
 }
 
-async function dragRepositoryToFirst(page: Page, modal: Locator, name: string) {
+async function dragRepositoryToFirst(modal: Locator, name: string) {
     // The nested settings scroller does not start a native HTML5 drag under Playwright on Windows,
     // so dispatch the events the browser would. The component's own handlers and the API still run.
     if (process.platform !== 'win32') {
@@ -105,7 +105,7 @@ test.describe('settings repositories', () => {
         await expect(pullConflictHandle).toBeEnabled();
 
         const reordered = page.waitForResponse((response) => response.url().includes('/api/reorderRepo'));
-        await dragRepositoryToFirst(page, modal, 'pull-conflict');
+        await dragRepositoryToFirst(modal, 'pull-conflict');
         expect((await reordered).ok()).toBe(true);
         await expect(repositoryRows(modal).first()).toContainText('pull-conflict');
 
@@ -113,7 +113,7 @@ test.describe('settings repositories', () => {
         const mergeConflictHandle = modal.getByRole('button', { name: 'Reorder merge-conflict', exact: true });
         await expect(mergeConflictHandle).toBeEnabled();
         const restored = page.waitForResponse((response) => response.url().includes('/api/reorderRepo'));
-        await dragRepositoryToFirst(page, modal, 'merge-conflict');
+        await dragRepositoryToFirst(modal, 'merge-conflict');
         expect((await restored).ok()).toBe(true);
         await expect(repositoryRows(modal).first()).toContainText('merge-conflict');
     });
