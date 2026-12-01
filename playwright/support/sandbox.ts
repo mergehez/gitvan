@@ -162,8 +162,11 @@ async function resetOAuthProviderSettings() {
     await callApi('updateOAuthProviderSettings', { settings: { githubClientId: '', gitlabClientId: '', gitlabHost: 'gitlab.com' } });
 }
 
+/** The labs the app's reset button creates; the browser fixture keeps exactly these repos. */
+export const sandboxLabNames = ['merge-conflict', 'pull-conflict', 'pull-stash', 'push-rejected', 'deep-history', 'partial-changes', 'cosmetics', 'empty', 'wide-tree'] as const;
+
 type BootstrapState = {
-    repos: Array<{ id: number; groupId?: number | null }>;
+    repos: Array<{ id: number; name: string; groupId?: number | null }>;
     groups: Array<{ id: number; name: string }>;
 };
 
@@ -186,6 +189,14 @@ async function resetRepoGroups() {
 
     for (const group of bootstrap.groups.filter((group) => group.name !== 'Sandbox')) {
         await callApi('deleteTrackedRepoGroup', { groupId: group.id });
+    }
+
+    // The reset button removes every sandbox repo, but the selective reset only touches lab paths.
+    // Specs add their own repositories (the picker fixture does), so those are dropped here.
+    for (const repo of bootstrap.repos) {
+        if (!sandboxLabNames.includes(repo.name as (typeof sandboxLabNames)[number])) {
+            await callApi('removeRepo', { repoId: repo.id });
+        }
     }
 }
 
@@ -222,7 +233,13 @@ export async function openSandboxRepo(page: Page, name: string, options: OpenSan
     await resetOAuthProviderSettings();
     await resetRepoGroups();
 
-    const reset = await probeApi('resetSandboxRepos', { folders: [name] });
+    // The first test of a run seeds every lab; after that only the requested one is rebuilt, plus
+    // any lab a previous spec removed. Recreating all nine per test is too slow on Windows.
+    const bootstrap = await callApi<BootstrapState>('getBootstrap');
+    const present = new Set(bootstrap.repos.map((repo) => repo.name));
+    const folders = [...new Set([name, ...sandboxLabNames.filter((lab) => !present.has(lab))])];
+
+    const reset = await probeApi('resetSandboxRepos', { folders });
     if (reset.status !== 200) {
         throw new Error(`Resetting the ${name} sandbox failed (${reset.status}): ${reset.body}`);
     }

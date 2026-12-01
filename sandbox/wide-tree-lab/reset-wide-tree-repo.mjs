@@ -9,7 +9,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const repoDir = join(__dirname, 'repo');
 const fileCount = 400;
 
-rmSync(repoDir, { recursive: true, force: true });
+rmSync(repoDir, { recursive: true, force: true, maxRetries: 50, retryDelay: 100 });
 mkdirSync(join(repoDir, 'notes'), { recursive: true });
 
 function git(args) {

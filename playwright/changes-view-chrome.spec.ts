@@ -1,4 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
+import { sep } from 'path';
 import { changeRow, runChangeRowAction } from './support/changes';
 import { expect, openSandboxRepo, test } from './support/sandbox';
 
@@ -76,7 +77,7 @@ test.describe('changes view chrome', () => {
 
         await expect(page.getByText('File path copied.')).toBeVisible();
         const absolutePath = await page.evaluate(() => navigator.clipboard.readText());
-        expect(absolutePath.endsWith('/second.txt')).toBe(true);
+        expect(absolutePath.endsWith(`${sep}second.txt`)).toBe(true);
 
         await runChangeRowAction(page, 'unstaged', 'second.txt', 'Copy Relative File Path');
 

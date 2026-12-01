@@ -39,11 +39,16 @@ test.describe('settings editors and terminals', () => {
 
         await modal.getByRole('button', { name: 'Terminals', exact: true }).click();
 
-        // The platform's built-in shell is locked, so it can be the default but not removed.
-        const builtIn = modal.locator('[data-testid^="settings-terminal-"]').filter({ hasText: 'Built-in' });
-        await expect(builtIn).toBeVisible();
-        await expect(builtIn.getByRole('button', { name: 'Default' })).toBeVisible();
-        await expect(builtIn.getByRole('button', { name: 'Remove' })).toBeDisabled();
+        // The platform's built-in shells are locked, so they can be the default but not removed.
+        // Windows ships cmd and PowerShell as two entries; the other platforms ship one.
+        const builtIns = modal.locator('[data-testid^="settings-terminal-"]').filter({ hasText: 'Built-in' });
+        const expectedBuiltIns = process.platform === 'win32' ? 2 : 1;
+        await expect(builtIns).toHaveCount(expectedBuiltIns);
+        for (let index = 0; index < expectedBuiltIns; index += 1) {
+            const builtIn = builtIns.nth(index);
+            await expect(builtIn.getByRole('button', { name: /default/i })).toBeVisible();
+            await expect(builtIn.getByRole('button', { name: 'Remove' })).toBeDisabled();
+        }
     });
 
     test('switches the default editor and removes one', async ({ page }) => {

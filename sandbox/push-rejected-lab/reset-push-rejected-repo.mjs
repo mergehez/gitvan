@@ -10,7 +10,7 @@ const originDir = join(__dirname, 'origin.git');
 const repoDir = join(__dirname, 'repo');
 const upstreamDir = join(__dirname, 'upstream');
 
-for (const d of [originDir, repoDir, upstreamDir]) rmSync(d, { recursive: true, force: true });
+for (const d of [originDir, repoDir, upstreamDir]) rmSync(d, { recursive: true, force: true, maxRetries: 50, retryDelay: 100 });
 
 function git(args, cwd) {
     execFileSync('git', args, { cwd, stdio: 'ignore' });

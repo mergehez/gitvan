@@ -8,7 +8,7 @@ import { fileURLToPath } from 'url';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const repoDir = join(__dirname, 'repo');
 
-rmSync(repoDir, { recursive: true, force: true });
+rmSync(repoDir, { recursive: true, force: true, maxRetries: 50, retryDelay: 100 });
 mkdirSync(repoDir, { recursive: true });
 
 function git(args) {

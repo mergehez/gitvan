@@ -9,7 +9,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const repoDir = join(__dirname, 'repo');
 const stubsDir = join(__dirname, 'stubs');
 
-rmSync(repoDir, { recursive: true, force: true });
+rmSync(repoDir, { recursive: true, force: true, maxRetries: 50, retryDelay: 100 });
 mkdirSync(repoDir, { recursive: true });
 
 function git(args) {
@@ -89,7 +89,7 @@ writeFileSync(join(repoDir, stubFile), readFileSync(join(stubsDir, 'new.txt'), '
 
 // ── untracked and deleted entries for the destructive-change specs ──
 writeFileSync(join(repoDir, untrackedFile), 'This file was never committed.\n', 'utf8');
-rmSync(join(repoDir, deletedFile), { force: true });
+rmSync(join(repoDir, deletedFile), { force: true, maxRetries: 50, retryDelay: 100 });
 
 // ── verify ──
 function countHunks(file) {

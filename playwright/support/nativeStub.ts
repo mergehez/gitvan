@@ -1,7 +1,7 @@
 import { execFileSync } from 'child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
-import { join } from 'path';
+import { basename, join } from 'path';
 
 /**
  * The pickers have no native host in browser dev mode, so the dev server answers them from this
@@ -49,7 +49,7 @@ export function createTempGitRepo(fileName = 'README.md') {
 
     return {
         path: repoPath,
-        name: repoPath.split('/').pop()!,
+        name: basename(repoPath),
         remove: () => rmSync(repoPath, { recursive: true, force: true }),
     };
 }

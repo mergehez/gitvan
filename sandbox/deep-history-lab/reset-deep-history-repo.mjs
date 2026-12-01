@@ -10,7 +10,7 @@ const repoDir = join(__dirname, 'repo');
 const earlyCount = 30;
 const lateCount = 38;
 
-rmSync(repoDir, { recursive: true, force: true });
+rmSync(repoDir, { recursive: true, force: true, maxRetries: 50, retryDelay: 100 });
 mkdirSync(repoDir, { recursive: true });
 
 function git(args, options = {}) {
