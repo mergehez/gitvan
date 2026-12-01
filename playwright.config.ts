@@ -77,6 +77,13 @@ export default defineConfig({
                 GITVAN_API_PORT: String(apiPort),
                 GITVAN_PROVIDER_BASE: providerStubBase,
                 GITVAN_NATIVE_STUB_FILE: nativeStubFile,
+                // The sandbox fixtures are LF and `main`; keep the app's own git calls deterministic
+                // on Git for Windows, whose system config defaults to CRLF checkouts.
+                GIT_CONFIG_COUNT: '2',
+                GIT_CONFIG_KEY_0: 'core.autocrlf',
+                GIT_CONFIG_VALUE_0: 'false',
+                GIT_CONFIG_KEY_1: 'init.defaultBranch',
+                GIT_CONFIG_VALUE_1: 'main',
                 // Prepended, so the fake `security` wins over the real one.
                 PATH: `${fakeKeychainBinDir}${delimiter}${process.env.PATH ?? ''}`,
             },

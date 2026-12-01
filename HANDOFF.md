@@ -206,6 +206,8 @@ times out, investigate rather than raising it (`AGENTS.md`).
   calls the reset API directly with `{ folders: [lab] }` because recreating all nine labs per test is
   too slow on Windows; `resetSandboxesViaUi(page)` is the helper that clicks the hidden sidebar button
   (all labs) for the spec that covers it. Do not re-implement reset/selection.
+- Both Playwright configs pin `core.autocrlf=false` and `init.defaultBranch=main` in the app env, so
+  the Windows run does not check LF fixtures out as CRLF or rely on the host's default branch.
 - Sandbox labs: `merge-conflict`, `pull-conflict`, `pull-stash`, `push-rejected`, `deep-history`,
   `partial-changes`, `cosmetics`, `empty`, `wide-tree`. Registered in `sandboxResetScripts`
   (`services/app.ts`); the generated repos are gitignored and always recreated by the run.

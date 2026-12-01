@@ -27,6 +27,14 @@ process.env.GITVAN_E2E_DATA_DIR = e2eDataDir;
 const fakeKeychainBinDir = installFakeKeychain();
 process.env.PATH = `${fakeKeychainBinDir}${delimiter}${process.env.PATH ?? ''}`;
 
+// The sandbox fixtures are LF and `main`; keep the app's own git calls deterministic on Git for
+// Windows, whose system config defaults to CRLF checkouts and a `master` branch.
+process.env.GIT_CONFIG_COUNT = '2';
+process.env.GIT_CONFIG_KEY_0 = 'core.autocrlf';
+process.env.GIT_CONFIG_VALUE_0 = 'false';
+process.env.GIT_CONFIG_KEY_1 = 'init.defaultBranch';
+process.env.GIT_CONFIG_VALUE_1 = 'main';
+
 export default defineConfig({
     // Paths in this file resolve relative to it, which is why `testDir` is not `./playwright`.
     testDir: '.',
