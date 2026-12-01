@@ -77,10 +77,16 @@ test.describe('settings repositories', () => {
         await modal.getByRole('button', { name: 'Open group Sandbox' }).click();
         await expect(repositoryRows(modal).first()).toContainText('merge-conflict');
 
+        // Both rows are at the top, so the drag does not have to scroll the source out of view.
         const reordered = page.waitForResponse((response) => response.url().includes('/api/reorderRepo'));
-        await modal.getByRole('button', { name: 'Reorder partial-changes', exact: true }).dragTo(repositoryRows(modal).first(), { targetPosition: { x: 20, y: 2 } });
+        await modal.getByRole('button', { name: 'Reorder pull-conflict', exact: true }).dragTo(repositoryRows(modal).first(), { targetPosition: { x: 20, y: 2 } });
         expect((await reordered).ok()).toBe(true);
+        await expect(repositoryRows(modal).first()).toContainText('pull-conflict');
 
-        await expect(repositoryRows(modal).first()).toContainText('partial-changes');
+        // Put the seeded order back for the specs that run after this one.
+        const restored = page.waitForResponse((response) => response.url().includes('/api/reorderRepo'));
+        await modal.getByRole('button', { name: 'Reorder merge-conflict', exact: true }).dragTo(repositoryRows(modal).first(), { targetPosition: { x: 20, y: 2 } });
+        expect((await restored).ok()).toBe(true);
+        await expect(repositoryRows(modal).first()).toContainText('merge-conflict');
     });
 });

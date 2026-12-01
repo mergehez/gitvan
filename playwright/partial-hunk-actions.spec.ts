@@ -46,6 +46,10 @@ test.describe('partial hunk actions', () => {
         await expect(file).toBeVisible();
         await file.click();
 
+        // The header badge names the section, and it is replaced with the diff when the other side
+        // is opened. Waiting for it stops the previous section's hunks being read on a slow render.
+        await expect(page.getByTestId('diff-section-label').filter({ hasText: section === 'staged' ? 'Staged' : 'Unstaged' })).toBeVisible();
+
         const diffRoot = page.getByTestId('diffs-diff-editor-root');
         await expect(diffRoot).toBeVisible();
 

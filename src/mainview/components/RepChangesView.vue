@@ -1075,7 +1075,7 @@ onUnmounted(() => {
                 <div :key="`${repo.curDiff.path}-${repo.curDiff.entry.label}`" class="border border-white/10 bg-x0/80 flex-1 overflow-auto">
                     <DiffViewer :state="selectedDiffViewerState" :hunk-actions-config="hunkActionsConfig">
                         <template #before-header-actions>
-                            <Alert severity="secondary" class="py-0 px-1 rounded text-xs font-semibold">
+                            <Alert severity="secondary" data-testid="diff-section-label" class="py-0 px-1 rounded text-xs font-semibold">
                                 {{ repo.curDiff.entry.label.replace('changes', '') }}
                             </Alert>
                             <Button

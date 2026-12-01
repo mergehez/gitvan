@@ -40,6 +40,9 @@ export default defineConfig({
     // config (`playwright/electron.config.ts`), its own build and its own command: `bun run test:electron`.
     testIgnore: 'electron.spec.ts',
     timeout: 30_000,
+    // Windows on a constrained VM needs longer than 5 s to paint Monaco, a large diff or an older
+    // history page; assertions that only wait still retry, so this is the minimum extra budget.
+    expect: { timeout: 10_000 },
     retries: 0,
     reporter: 'list',
     // Every spec drives the same app instance and the same sandbox repositories,
