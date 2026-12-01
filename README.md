@@ -61,26 +61,27 @@ The project is moving toward:
 - fast feedback during Git operations
 - readable diffs and repository status at a glance
 
-## Supported Platform
+## Supported Platforms
 
 Gitvan is currently documented and distributed for:
 
 - macOS on Apple Silicon
+- Windows 10/11 (x64 and arm64)
 
-Other platforms may work during development, but this repository only documents and supports macOS Apple Silicon right now.
+Other platforms may work during development, but this repository only supports the two above.
 
 ## Installation
 
-The current install path is a macOS DMG release.
+The current install paths are a macOS DMG and a Windows NSIS installer.
 
 ### Requirements
 
 Before running Gitvan, make sure you have:
 
-- macOS on Apple Silicon
+- macOS on Apple Silicon, or Windows 10/11
 - Git installed on your machine
 
-Gitvan uses your local Git CLI for repository operations. On macOS, the packaged app checks common install locations such as Homebrew paths and the standard system path.
+Gitvan uses your local Git CLI for repository operations. On macOS, the packaged app checks common install locations such as Homebrew paths and the standard system path. On Windows, install Git for Windows and keep it on `PATH`.
 
 ### Install From DMG
 
@@ -88,6 +89,12 @@ Gitvan uses your local Git CLI for repository operations. On macOS, the packaged
 2. Open the DMG and move Gitvan to your Applications folder.
 3. Launch Gitvan.
 4. Add an existing repository, create a new one, or clone one into your preferred parent directory.
+
+### Install From The Windows Installer
+
+1. Download the latest Gitvan installer (`.exe`).
+2. Run it and choose the installation directory.
+3. Launch Gitvan from the Start menu or the desktop shortcut.
 
 ## First-Time Setup
 
@@ -126,8 +133,10 @@ Gitvan includes stash browsing and stash diff inspection, plus an embedded merge
 
 Gitvan is a desktop app with local persistence.
 
-- application data is stored in the Electron user data directory under the Gitvan app name
+- application data is stored in the platform app-data directory (`~/Library/Application Support/gitvan`
+  on macOS, `%APPDATA%\gitvan` on Windows)
 - app metadata is stored in a local SQLite database
+- account secrets are stored in the macOS keychain, or encrypted with Windows DPAPI for the current user
 - Git operations run through your installed Git executable
 
 Gitvan does not require a separate backend service for its core desktop workflows.

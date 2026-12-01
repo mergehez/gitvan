@@ -2,7 +2,7 @@
 
 This document covers the maintainer-side steps for preparing a public-safe release of Gitvan.
 
-The Electron release flow has been removed. The current release path is the Electrobun macOS app build.
+Releases are built locally with electron-builder (`electron.config.js` → `src/electronUtils/electronConfig.ts`).
 
 ## Before You Start
 
@@ -80,6 +80,20 @@ For a signed and notarized local build:
 bun run release:mac:notarize
 ```
 
+## Build A Windows Release
+
+Windows installers are built on Windows, because the packaged app has to carry the Windows builds of
+`better-sqlite3` and `node-pty` from `node_modules`:
+
+```bash
+bun install
+bun run build:electron:win
+```
+
+This runs electron-builder with the `win` target (NSIS, x64 + arm64) from `src/electronUtils/electronConfig.ts`
+and writes the installer to `build/`. `bun run build` (renderer + host-platform installer) also works when
+run on Windows.
+
 ## Release Hygiene
 
 Run the release audit:
@@ -110,14 +124,17 @@ Recommended flow:
 4. Run `bun do.ts release:audit`.
 5. Build the public artifact with `bun run release:mac`; it runs `bun run release:validate` first and stops if a spec or the typecheck fails.
 6. Confirm the app bundle exists under `build/` and the DMG exists next to it.
-7. Create and push the matching git tag, for example `v0.0.1`.
-8. Create a GitHub Release from that tag.
-9. Use the matching `CHANGELOG.md` entry as the release notes.
-10. Upload the generated DMG from `build/` to the release.
+7. Build the Windows installer on Windows with `bun run build:electron:win`.
+8. Create and push the matching git tag, for example `v0.0.1`.
+9. Create a GitHub Release from that tag.
+10. Use the matching `CHANGELOG.md` entry as the release notes.
+11. Upload the generated DMG and Windows installer from `build/` to the release.
 
 ## Signing And Notarization
 
-The macOS release wrapper now drives Electrobun's native signing and notarization flow.
+The macOS release wrapper drives electron-builder's signing and notarization flow. The packed bundle is
+ad-hoc signed by `src/electronUtils/signMacApp.ts` so its renamed helper bundles can start Chromium's
+sandbox (see `HANDOFF.md` §11).
 
 Preferred environment variables:
 
@@ -126,7 +143,8 @@ Preferred environment variables:
 - `ELECTRON_APPLEID`
 - `ELECTRON_APPLEIDPASS`
 
-Unsigned builds remain useful for local testing, but they are not suitable for internet distribution because Gatekeeper will quarantine them.
+Windows signing uses electron-builder's Authenticode variables (`CSC_LINK` and `CSC_KEY_PASSWORD`). An
+unsigned installer runs but shows a SmartScreen warning, so sign it before distributing.
 
 ## Publishing Recommendation
 
