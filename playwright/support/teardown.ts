@@ -9,5 +9,11 @@ export default function globalTeardown() {
         return;
     }
 
-    rmSync(dataDir, { recursive: true, force: true });
+    try {
+        // The dev server may still be releasing the SQLite file on Windows; retry briefly and let a
+        // temp directory that stays locked leak rather than fail an otherwise green run.
+        rmSync(dataDir, { recursive: true, force: true, maxRetries: 50, retryDelay: 100 });
+    } catch {
+        /* the OS still holds the temp directory; it is throwaway */
+    }
 }

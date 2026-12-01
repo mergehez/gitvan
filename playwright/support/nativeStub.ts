@@ -50,6 +50,12 @@ export function createTempGitRepo(fileName = 'README.md') {
     return {
         path: repoPath,
         name: basename(repoPath),
-        remove: () => rmSync(repoPath, { recursive: true, force: true }),
+        remove: () => {
+            try {
+                rmSync(repoPath, { recursive: true, force: true, maxRetries: 50, retryDelay: 100 });
+            } catch {
+                /* the app may still be reading it; the next reset drops the repository row */
+            }
+        },
     };
 }
