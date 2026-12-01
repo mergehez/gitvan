@@ -33,9 +33,10 @@ Runtime shape, as the code actually is today:
   `window-all-closed` calls `app.quit()` on every platform (`src/electronUtils/mainProloadHelpers.ts`).
   See **Known problems 12** before adding a way back in.
 
-> The README and CHANGELOG describe an Electrobun / `bun:sqlite` migration that this checkout does **not**
-> contain, and list `build:canary` / `build:stable` scripts that do not exist. Trust `package.json`,
-> `AGENTS.md` and this file for the runtime; treat the README as product copy. See **Known problems 1**.
+> The CHANGELOG describes an Electrobun / `bun:sqlite` migration that this checkout does **not** contain,
+> and lists `build:canary` / `build:stable` scripts that do not exist. Trust `package.json`, `AGENTS.md`
+> and this file for the runtime; treat the CHANGELOG as history and the README as product copy. See
+> **Known problems 1**.
 
 ## 2. Repository map
 
@@ -267,7 +268,7 @@ times out, investigate rather than raising it (`AGENTS.md`).
 
 ## 12. Known problems and traps
 
-1. **The README/CHANGELOG do not describe this checkout.** They document Electrobun, `bun:sqlite`,
+1. **The CHANGELOG does not describe this checkout.** It documents Electrobun, `bun:sqlite`,
    `build:canary`/`build:stable`, and a `bun run dev` that starts "the Vite renderer and the Electrobun
    app together". In this repo: Electron 44, better-sqlite3, `build`/`build:electron`/`dev`/`dev2`, and
    `dev` is browser-only. Do not "restore" the documented behaviour without checking with the user; if a

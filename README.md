@@ -158,7 +158,8 @@ Gitvan does not require a separate backend service for its core desktop workflow
 
 - Bun
 - Git
-- macOS on Apple Silicon for the documented app build flow
+- Node.js (the dev server runs Vite through Node, not Bun)
+- macOS on Apple Silicon or Windows 10/11 for the documented app build flow
 
 ### Install Dependencies
 
@@ -172,7 +173,8 @@ bun install
 bun run dev
 ```
 
-This starts the Vite renderer and the Electrobun app together.
+This serves the Vue renderer and the backend in the browser. `bun run dev2` builds the Electron
+bundles and opens them in the desktop window instead.
 
 ### Run Tests
 
@@ -206,19 +208,19 @@ somewhere else.
 bun run build
 ```
 
-This installs dependencies, builds the renderer with Vite Plus, and then runs the Electrobun app build.
+This installs dependencies, builds the renderer with Vite, and packages the app for the current platform
+with electron-builder.
 
-### Build Distribution Variants
+### Build A Windows Release
+
+Run this on Windows, so the packaged app carries the Windows native modules:
 
 ```bash
-bun run build:canary
-
-# or
-
-bun run build:stable
+bun install
+bun run build:electron:win
 ```
 
-These run Electrobun's non-dev packaging flow directly for canary or stable channels.
+The NSIS installer (x64 and arm64) is written to `build/`.
 
 ### Build A macOS Release
 
@@ -226,7 +228,9 @@ These run Electrobun's non-dev packaging flow directly for canary or stable chan
 bun run release:mac
 ```
 
-This runs the release wrapper in `scripts/build.ts`, which prepares the icon assets, runs the stable Electrobun build, verifies the output, and installs the built app into `/Applications` unless you pass `--no-install`.
+This runs the release wrapper in `src/electronUtils/releaseHelpers.ts`, which prepares the icon assets,
+runs the validation gate and the build, verifies the output, and installs the built app into
+`/Applications` unless you pass `--no-install`.
 
 ## Maintainer Notes
 
@@ -240,13 +244,13 @@ Generated outputs such as `build/`, `release/`, `dist/`, `.vite/`, local databas
 
 ## Tech Stack
 
-- Electrobun
+- Electron
 - Vue 3
 - Vite
 - TypeScript
 - Tailwind CSS
 - Monaco Editor
-- SQLite via `bun:sqlite`
+- SQLite via better-sqlite3
 
 ## Roadmap
 
