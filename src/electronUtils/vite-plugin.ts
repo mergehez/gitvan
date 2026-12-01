@@ -4,6 +4,7 @@ import fs from 'fs';
 import { join, resolve } from 'path';
 import type { PluginOption } from 'vite';
 import { appConfig } from './helpers.ts';
+import { killProcessTree, listListeningPids } from './processPorts.ts';
 
 type Options = {
     app: string;
@@ -83,19 +84,13 @@ let electronProcess: ChildProcess | null = null;
 
 function killStaleServers(...ports: number[]) {
     for (const port of ports) {
-        try {
-            // Listening processes only, and never ourselves: a restarted dev server may still own its port.
-            const pids = execSync(`lsof -ti:${port} -sTCP:LISTEN || true`)
-                .toString()
-                .split('\n')
-                .map((value) => Number.parseInt(value, 10))
-                .filter((pid) => Number.isInteger(pid) && pid !== process.pid);
+        // Listening processes only, and never ourselves: a restarted dev server may still own its port.
+        const pids = listListeningPids(port).filter((pid) => pid !== process.pid);
 
-            if (pids.length === 0) continue;
+        if (pids.length === 0) continue;
 
-            execSync(`kill -9 ${pids.join(' ')}`, { stdio: 'ignore' });
-        } catch {
-            // port already free, nothing to do
+        for (const pid of pids) {
+            killProcessTree(pid);
         }
     }
 }

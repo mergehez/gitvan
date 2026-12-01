@@ -18,6 +18,7 @@
 import { execSync, spawn } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { killProcessTree, listListeningPids, readParentPid, readProcessCommandLine } from '../src/electronUtils/processPorts.ts';
 
 // Read straight from the environment: importing `appConfig` here resolves it through the module
 // graph, which reports the packaged ports even when they were overridden for this run. The flags
@@ -37,29 +38,13 @@ const viteArgs = process.argv.slice(2).filter((arg, index, args) => !['--api-por
 
 /** Only a dev server is reaped: this launcher and the app it starts are the two to leave alone. */
 function isDevServer(pid: number) {
-    try {
-        const command = execSync(`ps -o command= -p ${pid} || true`).toString();
+    const command = readProcessCommandLine(pid);
 
-        return command.includes('vite') || command.includes('scripts/dev.ts') || command.includes('bun run dev');
-    } catch {
-        return false;
-    }
-}
-
-function listeningPids(port: number) {
-    try {
-        return execSync(`lsof -ti:${port} -sTCP:LISTEN || true`)
-            .toString()
-            .split('\n')
-            .map((value) => Number.parseInt(value, 10))
-            .filter((pid) => Number.isInteger(pid));
-    } catch {
-        return [];
-    }
+    return command.includes('vite') || command.includes('scripts/dev.ts') || command.includes('bun run dev');
 }
 
 /**
- * A parent that already holds a connection on the port makes `lsof` list this launcher's own
+ * A parent that already holds a connection on the port makes the port query list this launcher's own
  * process tree, so the launcher itself, its parent and its children are never candidates.
  */
 function isOwnProcessTree(pid: number) {
@@ -67,27 +52,17 @@ function isOwnProcessTree(pid: number) {
         return true;
     }
 
-    try {
-        const parent = Number.parseInt(execSync(`ps -o ppid= -p ${pid} || true`).toString().trim(), 10);
-
-        return parent === process.pid;
-    } catch {
-        return false;
-    }
+    return readParentPid(pid) === process.pid;
 }
 
 for (const port of [apiPort, vuePort]) {
-    for (const pid of listeningPids(port)) {
+    for (const pid of listListeningPids(port)) {
         if (isOwnProcessTree(pid) || !isDevServer(pid)) {
             continue;
         }
 
         console.log(`Stopping the dev server still holding port ${port}: ${pid}`);
-        try {
-            process.kill(pid, 'SIGKILL');
-        } catch {
-            /* it exited between the check and the signal */
-        }
+        killProcessTree(pid);
     }
 }
 
@@ -103,6 +78,26 @@ process.env.VITE_API_PORT ??= String(apiPort);
 process.env.VITE_VUE_PORT ??= String(vuePort);
 
 const viteBin = join(dirname(fileURLToPath(import.meta.url)), '..', 'node_modules', 'vite', 'bin', 'vite.js');
-const nodePath = execSync('command -v node || true', { shell: '/bin/bash' }).toString().trim() || process.execPath;
-const child = spawn(nodePath, [viteBin, ...viteArgs], { stdio: 'inherit' });
+
+/** Vite runs under Node; Windows has no `command -v`, so ask `where` and fall back to this runtime. */
+function resolveNodePath() {
+    if (process.platform === 'win32') {
+        try {
+            const found = execSync('where node', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+                .split(/\r?\n/)
+                .map((line) => line.trim())
+                .find(Boolean);
+
+            if (found) return found;
+        } catch {
+            /* no node on PATH */
+        }
+
+        return process.execPath;
+    }
+
+    return execSync('command -v node || true', { shell: '/bin/bash' }).toString().trim() || process.execPath;
+}
+
+const child = spawn(resolveNodePath(), [viteBin, ...viteArgs], { stdio: 'inherit' });
 child.on('exit', (code, signal) => process.exit(code ?? (signal ? 1 : 0)));
