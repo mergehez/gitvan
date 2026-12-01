@@ -35,6 +35,29 @@ function sidebarGroupSection(page: Page, name: string): Locator {
     return page.locator('section').filter({ has: page.locator('[data-testid^="file-tree-header-"]').filter({ hasText: name }) });
 }
 
+async function dragRepositoryToFirst(page: Page, modal: Locator, name: string) {
+    // The nested settings scroller does not start a native HTML5 drag under Playwright on Windows,
+    // so dispatch the events the browser would. The component's own handlers and the API still run.
+    if (process.platform !== 'win32') {
+        await modal.getByRole('button', { name: `Reorder ${name}`, exact: true }).dragTo(repositoryRows(modal).first(), { targetPosition: { x: 20, y: 2 } });
+        return;
+    }
+
+    await modal.evaluate((root, sourceName) => {
+        const source = root.querySelector<HTMLElement>(`button[aria-label="Reorder ${sourceName}"]`);
+        const targetTitle = root.querySelector<HTMLElement>('[data-testid^="draggable-list-item-"]');
+        const targetRow = targetTitle?.parentElement;
+        if (!source || !targetRow) throw new Error('Could not find the drag rows.');
+
+        const dataTransfer = new DataTransfer();
+        source.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer }));
+        const bounds = targetRow.getBoundingClientRect();
+        targetRow.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer, clientY: bounds.top + 1 }));
+        targetRow.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer }));
+        source.dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer }));
+    }, name);
+}
+
 test.describe('settings repositories', () => {
     // Groups survive the sandbox reset, so every test creates its own rather than reusing a name.
     test('creates a group that appears in the sidebar', async ({ page }) => {
@@ -81,9 +104,8 @@ test.describe('settings repositories', () => {
         const pullConflictHandle = modal.getByRole('button', { name: 'Reorder pull-conflict', exact: true });
         await expect(pullConflictHandle).toBeEnabled();
 
-        // Both rows are at the top, so the drag does not have to scroll the source out of view.
         const reordered = page.waitForResponse((response) => response.url().includes('/api/reorderRepo'));
-        await pullConflictHandle.dragTo(repositoryRows(modal).first(), { targetPosition: { x: 20, y: 2 } });
+        await dragRepositoryToFirst(page, modal, 'pull-conflict');
         expect((await reordered).ok()).toBe(true);
         await expect(repositoryRows(modal).first()).toContainText('pull-conflict');
 
@@ -91,7 +113,7 @@ test.describe('settings repositories', () => {
         const mergeConflictHandle = modal.getByRole('button', { name: 'Reorder merge-conflict', exact: true });
         await expect(mergeConflictHandle).toBeEnabled();
         const restored = page.waitForResponse((response) => response.url().includes('/api/reorderRepo'));
-        await mergeConflictHandle.dragTo(repositoryRows(modal).first(), { targetPosition: { x: 20, y: 2 } });
+        await dragRepositoryToFirst(page, modal, 'merge-conflict');
         expect((await restored).ok()).toBe(true);
         await expect(repositoryRows(modal).first()).toContainText('merge-conflict');
     });
