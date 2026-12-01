@@ -14,10 +14,11 @@ vi.mock('electron', () => ({
 }));
 
 const execFileSync = vi.hoisted(() => vi.fn());
+const spawnSync = vi.hoisted(() => vi.fn());
 vi.mock('child_process', async (importOriginal) => {
     const actual = await importOriginal<typeof import('child_process')>();
 
-    return { ...actual, default: actual, execFileSync };
+    return { ...actual, default: actual, execFileSync, spawnSync };
 });
 
 const integratedTerminal = vi.hoisted(() => ({
@@ -58,6 +59,7 @@ beforeEach(() => {
     electron.shell.openPath.mockReset().mockResolvedValue('');
     electron.BrowserWindow.getAllWindows.mockReset().mockReturnValue([]);
     execFileSync.mockReset();
+    spawnSync.mockReset().mockReturnValue({ status: 0 });
 });
 
 describe('the pickers', () => {
@@ -78,6 +80,17 @@ describe('the pickers', () => {
         const { methods } = setup({ platform: 'linux' });
 
         await expect(methods.pickEditorApplication()).resolves.toEqual({ path: 'C:/Tools/editor.exe', label: 'editor' });
+    });
+
+    it('takes the label from a backslash path as well', async () => {
+        electron.dialog.showOpenDialog.mockResolvedValue(openDialogResult(['C:\\Tools\\Visual Studio Code.exe']));
+        const { methods } = setup({ platform: 'win32' });
+
+        await expect(methods.pickEditorApplication()).resolves.toEqual({ path: 'C:\\Tools\\Visual Studio Code.exe', label: 'Visual Studio Code' });
+        expect(electron.dialog.showOpenDialog).toHaveBeenCalledWith(
+            expect.anything(),
+            expect.objectContaining({ filters: [{ name: 'Applications', extensions: ['exe', 'cmd', 'bat'] }] })
+        );
     });
 
     it('returns undefined when the editor picker is cancelled', async () => {
@@ -193,7 +206,20 @@ describe('openFileInEditor', () => {
 
         await methods.openFileInEditor({ repoId: 7, path: 'src/index.ts', editorPath: '/usr/bin/code' });
 
-        expect(execFileSync).toHaveBeenCalledWith('/usr/bin/code', ['/Users/me/repo/src/index.ts']);
+        expect(execFileSync).toHaveBeenCalledWith('/usr/bin/code', ['/Users/me/repo/src/index.ts'], { windowsHide: true });
+    });
+
+    it('runs a Windows cmd editor shim through cmd.exe', async () => {
+        const { methods, apiPost } = setup({ platform: 'win32' });
+        apiPost.mockResolvedValue('C:\\Users\\me\\repo\\src\\index.ts');
+
+        await methods.openFileInEditor({ repoId: 7, path: 'src/index.ts', editorPath: 'C:\\Tools\\code.cmd' });
+
+        expect(spawnSync).toHaveBeenCalledWith('cmd.exe', ['/d', '/s', '/c', '""C:\\Tools\\code.cmd" "C:\\Users\\me\\repo\\src\\index.ts""'], {
+            windowsVerbatimArguments: true,
+            windowsHide: true,
+            stdio: 'ignore',
+        });
     });
 
     it('rejects a backend answer that is not a path', async () => {
@@ -298,10 +324,7 @@ describe('openDirectoryInTerminal', () => {
 
         await expect(methods.openDirectoryInTerminal({ directoryPath: 'C:\\repo' })).rejects.toThrow('wt.exe is not installed');
         expect(runCommand).toHaveBeenCalledTimes(2);
-        expect(runCommand.mock.calls.map(([attempt]) => (attempt as any).args.join(' '))).toEqual([
-            '/c start  wt.exe -d C:\\repo',
-            '/c start  cmd.exe /K cd /d C:\\repo',
-        ]);
+        expect(runCommand.mock.calls.map(([attempt]) => (attempt as any).args.join(' '))).toEqual(['/c start  wt.exe -d C:\\repo', '/c start  cmd.exe /K cd /d C:\\repo']);
     });
 
     it('names the failing command in the error it throws', async () => {
@@ -405,13 +428,24 @@ describe('the integrated terminal bridge', () => {
 });
 
 describe('createApplicationMenu', () => {
-    function menuWith(mainWindow: any) {
-        const template = createApplicationMenu(mainWindow);
+    function menuWith(mainWindow: any, platform: NodeJS.Platform = process.platform) {
+        const template = createApplicationMenu(mainWindow, platform);
         const submenuOf = (label: string) => template.find((item) => item.label === label)?.submenu as Electron.MenuItemConstructorOptions[];
         const itemWith = (menu: string, label: string) => submenuOf(menu).find((item) => item.label === label) as Electron.MenuItemConstructorOptions;
 
         return { template, submenuOf, itemWith };
     }
+
+    it('puts Settings and Exit under File away from macOS', () => {
+        const send = vi.fn();
+        const { template, itemWith } = menuWith({ webContents: { send, toggleDevTools: vi.fn(), reload: vi.fn() } }, 'win32');
+
+        expect(template.map((item) => item.label)).toEqual(['File', 'Edit', 'View', 'Help']);
+        expect(itemWith('File', 'Exit')).toMatchObject({ role: 'quit' });
+
+        itemWith('File', 'Open Settings').click?.({} as any, undefined as any, undefined as any);
+        expect(send).toHaveBeenCalledWith('native-command', { kind: 'open-settings' });
+    });
 
     it('builds the Gitvan, Edit and View menus', () => {
         const { template } = menuWith({ webContents: { send: vi.fn() } });

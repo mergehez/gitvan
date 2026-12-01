@@ -19,7 +19,7 @@ type NativeMethodsOptions = {
 };
 
 function applicationLabel(path: string) {
-    const name = path.split('/').pop() || path;
+    const name = path.split(/[\\/]/).pop() || path;
 
     return name.endsWith('.app') || name.endsWith('.exe') ? name.slice(0, -4) : name;
 }
@@ -38,8 +38,13 @@ export function createNativeMethods(options: NativeMethodsOptions) {
     return {
         pickEditorApplication: async () => {
             const result = await dialog.showOpenDialog(mainWindow, {
-                defaultPath: platform === 'darwin' ? '/Applications' : homeDirectory(),
-                filters: platform === 'darwin' ? [{ name: 'Applications', extensions: ['app'] }] : undefined,
+                defaultPath: platform === 'darwin' ? '/Applications' : platform === 'win32' ? `${process.env.ProgramFiles || 'C:\\Program Files'}` : homeDirectory(),
+                filters:
+                    platform === 'darwin'
+                        ? [{ name: 'Applications', extensions: ['app'] }]
+                        : platform === 'win32'
+                          ? [{ name: 'Applications', extensions: ['exe', 'cmd', 'bat'] }]
+                          : undefined,
                 properties: ['openFile'],
             });
             if (result.canceled || !result.filePaths[0]) return undefined;
@@ -51,6 +56,7 @@ export function createNativeMethods(options: NativeMethodsOptions) {
         pickTerminalApplication: async () => {
             const result = await dialog.showOpenDialog(mainWindow, {
                 defaultPath: platform === 'darwin' ? '/bin' : platform === 'win32' ? `${process.env.SystemRoot || 'C:\\Windows'}\\System32` : homeDirectory(),
+                filters: platform === 'win32' ? [{ name: 'Applications', extensions: ['exe'] }] : undefined,
                 properties: ['openFile'],
             });
             if (result.canceled || !result.filePaths[0]) return undefined;
@@ -81,9 +87,24 @@ export function createNativeMethods(options: NativeMethodsOptions) {
             const { execFileSync } = await import('child_process');
             if (platform === 'darwin') {
                 execFileSync('open', ['-a', ps.editorPath, filePath]);
-            } else {
-                execFileSync(ps.editorPath, [filePath]);
+                return;
             }
+
+            if (platform === 'win32' && /\.(cmd|bat)$/i.test(ps.editorPath)) {
+                // CreateProcess cannot run a .cmd/.bat shim, and cmd strips the outer quotes it
+                // finds after /c; the doubled pair keeps both space-bearing paths intact.
+                const { spawnSync } = await import('child_process');
+                const result = spawnSync('cmd.exe', ['/d', '/s', '/c', `""${ps.editorPath}" "${filePath}""`], {
+                    windowsVerbatimArguments: true,
+                    windowsHide: true,
+                    stdio: 'ignore',
+                });
+                if (result.error) throw result.error;
+                if (result.status !== 0) throw new Error(`The selected editor exited with code ${result.status}.`);
+                return;
+            }
+
+            execFileSync(ps.editorPath, [filePath], { windowsHide: true });
         },
 
         revealPathInFileManager: async (ps: { path: string; mode: string }) => {
@@ -197,13 +218,42 @@ export function createNativeMethods(options: NativeMethodsOptions) {
     };
 }
 
-export function createApplicationMenu(mainWindow: BrowserWindow): Electron.MenuItemConstructorOptions[] {
+export function createApplicationMenu(mainWindow: BrowserWindow, platform: NodeJS.Platform = process.platform): Electron.MenuItemConstructorOptions[] {
+    const openSettings = { label: 'Open Settings', accelerator: 'CmdOrCtrl+,', click: () => mainWindow?.webContents.send('native-command', { kind: 'open-settings' }) };
+    const editMenu: Electron.MenuItemConstructorOptions = {
+        label: 'Edit',
+        submenu: [{ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }],
+    };
+    const viewMenu: Electron.MenuItemConstructorOptions = {
+        label: 'View',
+        submenu: [
+            { label: 'Toggle Developer Tools', accelerator: 'CmdOrCtrl+Alt+I', click: () => mainWindow?.webContents.toggleDevTools() },
+            { label: 'Reload', accelerator: 'CmdOrCtrl+R', click: () => mainWindow?.webContents.reload() },
+        ],
+    };
+
+    if (platform !== 'darwin') {
+        // Windows and Linux have no application menu: Settings and Exit belong under File.
+        return [
+            {
+                label: 'File',
+                submenu: [openSettings, { type: 'separator' }, { role: 'quit', label: 'Exit' }],
+            },
+            editMenu,
+            viewMenu,
+            {
+                label: 'Help',
+                submenu: [{ role: 'about' }],
+            },
+        ];
+    }
+
     return [
         {
             label: 'Gitvan',
             submenu: [
                 { role: 'about' },
-                { label: 'Open Settings', accelerator: 'CmdOrCtrl+,', click: () => mainWindow?.webContents.send('native-command', { kind: 'open-settings' }) },
+                openSettings,
                 { type: 'separator' },
                 { role: 'hide' },
                 { role: 'hideOthers' },
@@ -217,16 +267,7 @@ export function createApplicationMenu(mainWindow: BrowserWindow): Electron.MenuI
                 { role: 'quit' },
             ],
         },
-        {
-            label: 'Edit',
-            submenu: [{ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }],
-        },
-        {
-            label: 'View',
-            submenu: [
-                { label: 'Toggle Developer Tools', accelerator: 'CmdOrCtrl+Alt+I', click: () => mainWindow?.webContents.toggleDevTools() },
-                { label: 'Reload', accelerator: 'CmdOrCtrl+R', click: () => mainWindow?.webContents.reload() },
-            ],
-        },
+        editMenu,
+        viewMenu,
     ];
 }

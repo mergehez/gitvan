@@ -160,6 +160,12 @@ export function createElectronHelpers<AppServiceType extends Record<string, any>
             return;
         }
 
+        // Windows groups taskbar entries and notifications by this id; without it the shell shows
+        // the packaged executable instead of the app.
+        if (process.platform === 'win32') {
+            app.setAppUserModelId(config.appId);
+        }
+
         app.on('second-instance', () => {
             const [mainWindow] = BrowserWindow.getAllWindows();
 
