@@ -84,7 +84,14 @@ export async function runWithConcurrency<T>(tasks: Array<() => Promise<T>>, limi
 }
 
 const askPassLauncherPath = join(tmpdir(), 'gitvan-git-askpass-v2.sh');
+const missingGitMessage = 'Git could not be started. Install Git and make sure it is available on PATH.';
 const defaultMacPath = '/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin';
+
+/**
+ * Git runs a `!` credential helper through its own shell, which is the reliable way to hand a token
+ * to it on Windows: CreateProcess cannot execute a .cmd/.bat, so GIT_ASKPASS is only a fallback.
+ */
+const windowsCredentialHelper = '!f() { test "$1" = get || return 0; printf \'username=%s\\npassword=%s\\n\' "$GITVAN_ASKPASS_USERNAME" "$GITVAN_ASKPASS_PASSWORD"; }; f';
 
 export class GitCommandError extends Error {
     command: string[];
@@ -111,8 +118,12 @@ function toGitCommandError(error: unknown, args: string[], cwd: string) {
     }
 
     const spawnError = error as NodeJS.ErrnoException;
-    if (spawnError?.code === 'ENOENT' && !existsSync(cwd)) {
-        return new GitCommandError(repositoryNotFoundMessage, [resolveGitExecutable(), ...args], repositoryNotFoundMessage);
+    if (spawnError?.code === 'ENOENT') {
+        if (!existsSync(cwd)) {
+            return new GitCommandError(repositoryNotFoundMessage, [resolveGitExecutable(), ...args], repositoryNotFoundMessage);
+        }
+
+        return new GitCommandError(missingGitMessage, [resolveGitExecutable(), ...args], missingGitMessage);
     }
 
     const message = error instanceof Error ? error.message : String(error);
@@ -223,7 +234,7 @@ export async function runGitBufferWithInput(args: string[], cwd: string, input: 
     }
 }
 
-export function createRemoteGitEnvForUrl(remoteUrl: string, auth: GitRemoteAuth | undefined) {
+export function createRemoteGitEnvForUrl(remoteUrl: string, auth: GitRemoteAuth | undefined, platform: NodeJS.Platform = process.platform): Record<string, string> {
     if (!auth) {
         return {};
     }
@@ -243,18 +254,30 @@ export function createRemoteGitEnvForUrl(remoteUrl: string, auth: GitRemoteAuth 
         );
     }
 
-    return {
+    const baseEnv = {
         GIT_TERMINAL_PROMPT: '0',
         GIT_ASKPASS: ensureAskPassScript(),
         GITVAN_ASKPASS_USERNAME: auth.username,
         GITVAN_ASKPASS_PASSWORD: auth.password,
         GIT_CONFIG_COUNT: '1',
+        // An empty helper stops git from asking a stored credential instead of the token.
         GIT_CONFIG_KEY_0: 'credential.helper',
         GIT_CONFIG_VALUE_0: '',
     };
+
+    if (platform !== 'win32') {
+        return baseEnv;
+    }
+
+    return {
+        ...baseEnv,
+        GIT_CONFIG_COUNT: '2',
+        GIT_CONFIG_KEY_1: 'credential.helper',
+        GIT_CONFIG_VALUE_1: windowsCredentialHelper,
+    };
 }
 
-export async function createRemoteGitEnv(repoPath: string, auth: GitRemoteAuth | undefined) {
+export async function createRemoteGitEnv(repoPath: string, auth: GitRemoteAuth | undefined): Promise<Record<string, string>> {
     if (!auth) {
         return {};
     }
@@ -292,6 +315,19 @@ function createGitProcessEnv(env: NodeJS.ProcessEnv = {}) {
 }
 
 function resolveGitExecutable() {
+    if (process.platform === 'win32') {
+        const programFiles = process.env.ProgramFiles || 'C:\\Program Files';
+        const localAppData = process.env.LOCALAPPDATA;
+        const candidates = [
+            join(programFiles, 'Git', 'cmd', 'git.exe'),
+            join(programFiles, 'Git', 'bin', 'git.exe'),
+            ...(localAppData ? [join(localAppData, 'Programs', 'Git', 'cmd', 'git.exe')] : []),
+            'git',
+        ];
+
+        return candidates.find((candidate) => candidate === 'git' || existsSync(candidate)) ?? 'git';
+    }
+
     const candidates = process.platform === 'darwin' ? ['/usr/bin/git', '/opt/homebrew/bin/git', '/usr/local/bin/git', 'git'] : ['git'];
 
     for (const candidate of candidates) {

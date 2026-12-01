@@ -148,6 +148,32 @@ describe('createRemoteGitEnvForUrl', () => {
         expect(createRemoteGitEnvForUrl('https://gitlab.com/acme/repo.git', { ...auth, host: 'gitlab.com' })).toMatchObject({ GITVAN_ASKPASS_USERNAME: 'gitvan-user' });
         expect(createRemoteGitEnvForUrl('https://gitlab.com/acme/repo.git', { ...auth, host: 'GITLAB.com' })).toMatchObject({ GITVAN_ASKPASS_PASSWORD: 'token-value' });
     });
+
+    it('adds a credential helper on Windows, where CreateProcess cannot run the askpass script', () => {
+        const env = createRemoteGitEnvForUrl('https://github.com/acme/repo.git', auth, 'win32');
+
+        expect(env).toMatchObject({
+            GIT_CONFIG_COUNT: '2',
+            GIT_CONFIG_KEY_0: 'credential.helper',
+            GIT_CONFIG_KEY_1: 'credential.helper',
+            GITVAN_ASKPASS_USERNAME: 'gitvan-user',
+            GITVAN_ASKPASS_PASSWORD: 'token-value',
+        });
+        expect(env.GIT_CONFIG_VALUE_1).toContain('username=%s');
+        expect(env.GIT_CONFIG_VALUE_1).toContain('$GITVAN_ASKPASS_PASSWORD');
+    });
+
+    it('answers a credential fill through the Windows helper', () => {
+        const env = createRemoteGitEnvForUrl('https://github.com/acme/repo.git', auth, 'win32');
+        const output = execFileSync('git', ['credential', 'fill'], {
+            input: 'protocol=https\nhost=github.com\n\n',
+            env: { ...process.env, ...env },
+            encoding: 'utf8',
+        });
+
+        expect(output).toContain('username=gitvan-user');
+        expect(output).toContain('password=token-value');
+    });
 });
 
 describe('createRemoteGitEnv', () => {
