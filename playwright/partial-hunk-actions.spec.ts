@@ -154,8 +154,10 @@ test.describe('partial hunk actions', () => {
 
         // ── Step 2: unstage the last hunk of the staged file ──
         diffRoot = await openFile(page, 'staged', 'stub.txt');
+        // The editor keeps the previous diff mounted until the staged one arrives; on a slower
+        // platform that is still the unstaged hunk count, so wait for the swap instead of reading once.
+        await expect.poll(async () => (await getHunkButtons(diffRoot)).count).toBe(2);
         const stagedHunks = await getHunkButtons(diffRoot);
-        expect(stagedHunks.count).toBe(2);
 
         await stagedHunks.get(stagedHunks.count - 1).hover();
         const unstageBtn = diffRoot.locator('.gitvan-hunk-actions button').filter({ hasText: /unstage change/i });

@@ -1,6 +1,10 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, openSandboxRepo, test } from './support/sandbox';
 
+// The sandbox group has nine repositories; at the default height the drag source scrolls out of
+// view and Playwright's target point lands outside the list.
+test.use({ viewport: { width: 1280, height: 1000 } });
+
 async function openSettingsRepositories(page: Page): Promise<Locator> {
     await openSandboxRepo(page, 'partial-changes');
     await page.getByTestId('repos-settings').click();
@@ -73,7 +77,9 @@ test.describe('settings repositories', () => {
         await modal.getByRole('button', { name: 'Open group Sandbox' }).click();
         await expect(repositoryRows(modal).first()).toContainText('merge-conflict');
 
+        const reordered = page.waitForResponse((response) => response.url().includes('/api/reorderRepo'));
         await modal.getByRole('button', { name: 'Reorder partial-changes', exact: true }).dragTo(repositoryRows(modal).first(), { targetPosition: { x: 20, y: 2 } });
+        expect((await reordered).ok()).toBe(true);
 
         await expect(repositoryRows(modal).first()).toContainText('partial-changes');
     });
