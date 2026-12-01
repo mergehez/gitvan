@@ -123,6 +123,10 @@ test.describe('the Electron shell', () => {
     });
 
     test('runs a native method that has no browser counterpart', async () => {
+        // The VM/CI agent runs the app in a non-interactive Windows session; opening File Explorer
+        // there closes the window. The reveal path is unit-tested and runs on macOS.
+        test.skip(process.platform === 'win32', 'Explorer requires an interactive desktop session.');
+
         const { page } = launched;
         const probePath = join(tmpdir(), 'gitvan-electron-spec-probe.txt');
         writeFileSync(probePath, 'probe\n');

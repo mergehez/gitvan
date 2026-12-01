@@ -209,6 +209,10 @@ times out, investigate rather than raising it (`AGENTS.md`).
   sidebar button (all labs) for the spec that covers it. Do not re-implement reset/selection.
 - Both Playwright configs pin `core.autocrlf=false` and `init.defaultBranch=main` in the app env, so
   the Windows run does not check LF fixtures out as CRLF or rely on the host's default branch.
+- Windows concessions in the harness: assertions get a 10 s budget (`expect.timeout`), the repository
+  drag spec dispatches drag events instead of using Playwright's native drag (it does not fire in the
+  nested settings scroller), and the Electron shell spec skips the Explorer-reveal case because an agent
+  session has no interactive desktop.
 - Sandbox labs: `merge-conflict`, `pull-conflict`, `pull-stash`, `push-rejected`, `deep-history`,
   `partial-changes`, `cosmetics`, `empty`, `wide-tree`. Registered in `sandboxResetScripts`
   (`services/app.ts`); the generated repos are gitignored and always recreated by the run.
