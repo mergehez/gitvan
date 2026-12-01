@@ -1,7 +1,7 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { executeCommandMock } = vi.hoisted(() => ({
     executeCommandMock: vi.fn(),
@@ -42,6 +42,8 @@ afterEach(() => {
 });
 
 describe('account secrets', () => {
+    beforeEach(() => setPlatform('darwin'));
+
     it('stores a secret under the account name with the keychain service', async () => {
         commandSucceeds();
 

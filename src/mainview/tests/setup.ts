@@ -1,3 +1,12 @@
+// Tests must not inherit the host's Git install settings. Git for Windows defaults to
+// `core.autocrlf=true`, which checks files out with CRLF and breaks byte-level expectations, and its
+// default branch may not be `main`. Both would make the suite behave differently per machine.
+process.env.GIT_CONFIG_COUNT = '2';
+process.env.GIT_CONFIG_KEY_0 = 'core.autocrlf';
+process.env.GIT_CONFIG_VALUE_0 = 'false';
+process.env.GIT_CONFIG_KEY_1 = 'init.defaultBranch';
+process.env.GIT_CONFIG_VALUE_1 = 'main';
+
 if (typeof document !== 'undefined' && typeof (document as { queryCommandSupported?: unknown }).queryCommandSupported !== 'function') {
     (document as { queryCommandSupported: (command: string) => boolean }).queryCommandSupported = () => false;
 }

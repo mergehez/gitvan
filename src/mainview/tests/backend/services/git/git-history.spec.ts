@@ -19,15 +19,33 @@ function createRepoWithCommits(count: number) {
     const repoPath = mkdtempSync(join(tmpdir(), 'gitvan-history-'));
     tempRepos.push(repoPath);
 
-    runGit(repoPath, ['init']);
+    runGit(repoPath, ['init', '-b', 'main']);
     runGit(repoPath, ['config', 'user.name', 'Gitvan Test']);
     runGit(repoPath, ['config', 'user.email', 'gitvan@example.com']);
 
-    for (let index = 0; index < count; index += 1) {
-        writeFileSync(join(repoPath, `file-${index}.txt`), `content ${index}`, 'utf8');
-        runGit(repoPath, ['add', '.']);
-        runGit(repoPath, ['commit', '-m', `Commit ${index}`]);
+    if (count === 0) {
+        return repoPath;
     }
+
+    // One fast-import process instead of three git processes per commit: the pagination case needs
+    // more than a full page, which otherwise blows the 5 s budget on Windows.
+    const lines = ['blob', 'mark :1', 'data 1', 'x'];
+    for (let index = 0; index < count; index += 1) {
+        const message = `Commit ${index}`;
+        lines.push(
+            'commit refs/heads/main',
+            `mark :${index + 2}`,
+            'author Gitvan Test <gitvan@example.com> 1700000000 +0000',
+            'committer Gitvan Test <gitvan@example.com> 1700000000 +0000',
+            `data ${Buffer.byteLength(message)}`,
+            message,
+            ...(index > 0 ? [`from :${index + 1}`] : []),
+            `M 100644 :1 file-${index}.txt`
+        );
+    }
+
+    execFileSync('git', ['fast-import', '--quiet'], { cwd: repoPath, input: `${lines.join('\n')}\n`, stdio: ['pipe', 'ignore', 'pipe'] });
+    runGit(repoPath, ['reset', '--hard', 'main']);
 
     return repoPath;
 }
@@ -433,7 +451,7 @@ describe('historyGit.getCommittedFile', () => {
 
 describe('historyGit pagination bounds', () => {
     it('falls back to the default page for a limit that is not a number', async () => {
-        const repoPath = createRepoWithCommits(80);
+        const repoPath = createRepoWithCommits(61);
 
         const history = await historyGit.getRepoHistory(repoPath, { limit: Number.NaN });
 

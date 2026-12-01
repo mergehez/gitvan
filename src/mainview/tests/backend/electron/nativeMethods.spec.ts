@@ -428,7 +428,7 @@ describe('the integrated terminal bridge', () => {
 });
 
 describe('createApplicationMenu', () => {
-    function menuWith(mainWindow: any, platform: NodeJS.Platform = process.platform) {
+    function menuWith(mainWindow: any, platform: NodeJS.Platform = 'darwin') {
         const template = createApplicationMenu(mainWindow, platform);
         const submenuOf = (label: string) => template.find((item) => item.label === label)?.submenu as Electron.MenuItemConstructorOptions[];
         const itemWith = (menu: string, label: string) => submenuOf(menu).find((item) => item.label === label) as Electron.MenuItemConstructorOptions;

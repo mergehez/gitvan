@@ -120,7 +120,7 @@ describe('createRemoteGitEnvForUrl', () => {
             GIT_TERMINAL_PROMPT: '0',
             GITVAN_ASKPASS_USERNAME: 'gitvan-user',
             GITVAN_ASKPASS_PASSWORD: 'token-value',
-            GIT_CONFIG_COUNT: '1',
+            GIT_CONFIG_COUNT: process.platform === 'win32' ? '2' : '1',
             GIT_CONFIG_KEY_0: 'credential.helper',
             // An empty helper stops git from asking a stored credential instead of the token.
             GIT_CONFIG_VALUE_0: '',
@@ -197,7 +197,9 @@ describe('createRemoteGitEnv', () => {
 });
 
 describe('the askpass script', () => {
-    it('answers the username prompt and everything else with the password', async () => {
+    // Node cannot execute a `#!/bin/sh` file through CreateProcess on Windows; the credential
+    // helper covers that path there (see the `credential fill` case above).
+    it.skipIf(process.platform === 'win32')('answers the username prompt and everything else with the password', async () => {
         const env = createRemoteGitEnvForUrl('https://github.com/acme/repo.git', auth);
         const script = env.GIT_ASKPASS!;
 

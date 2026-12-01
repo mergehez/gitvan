@@ -37,6 +37,7 @@ const electron = vi.hoisted(() => {
             on: vi.fn(),
             quit: vi.fn(),
             requestSingleInstanceLock: vi.fn(() => true),
+            setAppUserModelId: vi.fn(),
         },
         ipcMain: { handle: vi.fn(), on: vi.fn(), removeHandler: vi.fn(), removeAllListeners: vi.fn() },
         Menu: { setApplicationMenu: vi.fn(), buildFromTemplate: vi.fn((template: unknown) => ({ template })) },

@@ -55,7 +55,7 @@ describe('clearing stale git lock files', () => {
 
         const result = await locksGit.clearGitLockFiles(repoPath);
 
-        expect(result.removed).toEqual(['.git/HEAD.lock', '.git/config.lock', '.git/index.lock', '.git/refs/heads/main.lock'].sort());
+        expect(result.removed.map((path) => path.replace(/\\/g, '/'))).toEqual(['.git/HEAD.lock', '.git/config.lock', '.git/index.lock', '.git/refs/heads/main.lock'].sort());
         expect(locks.some((path) => existsSync(path))).toBe(false);
         // Object-pack temporaries are not locks Git waits on, so they are left alone.
         expect(existsSync(packedObjectsLock)).toBe(true);

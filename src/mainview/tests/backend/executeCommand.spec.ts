@@ -1,3 +1,5 @@
+import { join } from 'path';
+import { tmpdir } from 'os';
 import { describe, expect, it } from 'vitest';
 import { executeCommand } from '../../../electronUtils/executeCommand.js';
 import { runWithRequestAbortSignal } from '../../../electronUtils/requestContext.js';
@@ -11,10 +13,11 @@ function results(result: CommandResult) {
     return { stdout, stderr, exitCode };
 }
 
-function runCommand(args: string[], options: Partial<Parameters<typeof executeCommand>[0]> = {}) {
+/** Runs JavaScript with the test runner's own Node, which works on every platform a test runs. */
+function runScript(source: string, options: Partial<Parameters<typeof executeCommand>[0]> = {}) {
     return executeCommand({
-        command: '/bin/sh',
-        args: ['-c', args.join(' ')],
+        command: process.execPath,
+        args: ['-e', source],
         allowedExitCodes: [0],
         getErrorToThrow: (stdout, stderr, exitCode) => new Error(`exit ${exitCode}: ${stderr || stdout}`),
         ...options,
@@ -22,28 +25,28 @@ function runCommand(args: string[], options: Partial<Parameters<typeof executeCo
 }
 
 function runSleep(seconds: number, options: { timeoutMs?: number; signal?: AbortSignal } = {}) {
-    return runCommand([`sleep ${seconds}`], options);
+    return runScript(`setTimeout(() => {}, ${Math.round(seconds * 1000)})`, options);
 }
 
 describe('executeCommand output and exit codes', () => {
     it('returns the decoded output and the exit code of a command that finishes inside its timeout', async () => {
-        const result = await runCommand(['printf out; printf err >&2'], { timeoutMs: 5000 });
+        const result = await runScript("process.stdout.write('out'); process.stderr.write('err')", { timeoutMs: 5000 });
 
         expect(results(result)).toEqual({ stdout: 'out', stderr: 'err', exitCode: 0 });
     });
 
     it('honours the extra exit codes a caller allows', async () => {
-        const result = await runCommand(['printf partial; exit 3'], { allowedExitCodes: [0, 3], timeoutMs: 5000 });
+        const result = await runScript("process.stdout.write('partial'); process.exit(3)", { allowedExitCodes: [0, 3], timeoutMs: 5000 });
 
         expect(results(result)).toEqual({ stdout: 'partial', stderr: '', exitCode: 3 });
     });
 
     it('throws the caller-provided error for a disallowed exit code', async () => {
-        await expect(runCommand(['printf boom >&2; exit 4'], { timeoutMs: 5000 })).rejects.toThrow('exit 4: boom');
+        await expect(runScript("process.stderr.write('boom'); process.exit(4)", { timeoutMs: 5000 })).rejects.toThrow('exit 4: boom');
     });
 
     it('feeds the provided input to the command stdin', async () => {
-        const result = await runCommand(['cat'], { input: 'piped through', timeoutMs: 5000 });
+        const result = await runScript('process.stdin.pipe(process.stdout)', { input: 'piped through', timeoutMs: 5000 });
 
         expect(results(result).stdout).toBe('piped through');
     });
@@ -51,7 +54,7 @@ describe('executeCommand output and exit codes', () => {
     it('rejects when the command cannot be spawned', async () => {
         await expect(
             executeCommand({
-                command: '/definitely/not/a/real/binary',
+                command: join(tmpdir(), 'gitvan-definitely-missing-binary'),
                 args: [],
                 allowedExitCodes: [0],
                 getErrorToThrow: () => new Error('unexpected'),

@@ -1,3 +1,4 @@
+import { resolve } from 'path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { repoGit } from '../../../../../backend/services/git/git-repo.js';
 
@@ -195,7 +196,7 @@ describe('repoGit.resolveGitRepo', () => {
     it('names the repository after the top-level directory git reports', async () => {
         runGit.mockResolvedValueOnce('/tmp/work/gitvan');
 
-        await expect(repoGit.resolveGitRepo('/tmp/work/gitvan/src')).resolves.toEqual({ name: 'gitvan', path: '/tmp/work/gitvan' });
+        await expect(repoGit.resolveGitRepo('/tmp/work/gitvan/src')).resolves.toEqual({ name: 'gitvan', path: resolve('/tmp/work/gitvan') });
         expect(runGit).toHaveBeenCalledWith(['rev-parse', '--show-toplevel'], '/tmp/work/gitvan/src');
     });
 });
