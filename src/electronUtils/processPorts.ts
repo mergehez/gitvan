@@ -2,8 +2,8 @@ import { execFileSync, execSync } from 'node:child_process';
 
 /**
  * The port and process helpers the dev tooling needs on every platform. `lsof`/`ps` do not exist on
- * Windows and `netstat` localises its state column, so Windows goes through PowerShell and
- * `taskkill`.
+ * Windows, and its WMI (`Get-CimInstance`) queries can take tens of seconds on a busy VM, so Windows
+ * uses `netstat`/`taskkill` instead.
  */
 
 function parsePids(output: string): number[] {
@@ -15,13 +15,21 @@ function parsePids(output: string): number[] {
 
 function windowsListeningPids(port: number): number[] {
     try {
-        const output = execFileSync(
-            'powershell.exe',
-            ['-NoProfile', '-NonInteractive', '-Command', `(Get-NetTCPConnection -LocalPort ${port} -State Listen -ErrorAction SilentlyContinue).OwningProcess`],
-            { encoding: 'utf8', windowsHide: true }
-        );
+        // `netstat -ano` columns: Proto, Local Address, Foreign Address, State, PID. Only the local
+        // address matters: a server and its established connections share the listening pid, while a
+        // client's local port is ephemeral.
+        const output = execFileSync('netstat', ['-ano', '-p', 'tcp'], { encoding: 'utf8', windowsHide: true });
+        const pids = new Set<number>();
 
-        return parsePids(output);
+        for (const line of output.split(/\r?\n/)) {
+            const columns = line.trim().split(/\s+/);
+            if (columns.length < 5 || !columns[1]?.endsWith(`:${port}`)) continue;
+
+            const pid = Number.parseInt(columns[columns.length - 1]!, 10);
+            if (Number.isInteger(pid) && pid > 0) pids.add(pid);
+        }
+
+        return [...pids];
     } catch {
         return [];
     }
@@ -42,21 +50,6 @@ export function listListeningPids(port: number): number[] {
     return process.platform === 'win32' ? windowsListeningPids(port) : posixListeningPids(port);
 }
 
-function windowsCommandLine(pid: number): string {
-    try {
-        return execFileSync(
-            'powershell.exe',
-            ['-NoProfile', '-NonInteractive', '-Command', `(Get-CimInstance Win32_Process -Filter "ProcessId=${pid}" -ErrorAction SilentlyContinue).CommandLine`],
-            {
-                encoding: 'utf8',
-                windowsHide: true,
-            }
-        ).trim();
-    } catch {
-        return '';
-    }
-}
-
 function posixCommandLine(pid: number): string {
     try {
         return execSync(`ps -o command= -p ${pid} || true`, { encoding: 'utf8' }).trim();
@@ -65,9 +58,12 @@ function posixCommandLine(pid: number): string {
     }
 }
 
-/** The command a pid runs, as far as the platform can report it. Empty when it is gone. */
+/**
+ * The command a pid runs, as far as the platform can report it. Empty when it is gone, and on Windows
+ * because its only cheap source (`tasklist`) does not print command lines.
+ */
 export function readProcessCommandLine(pid: number): string {
-    return process.platform === 'win32' ? windowsCommandLine(pid) : posixCommandLine(pid);
+    return process.platform === 'win32' ? '' : posixCommandLine(pid);
 }
 
 /** Kills a pid and, on Windows, the children it spawned (`git` leaves `ssh`/`fetch` behind). */
@@ -89,24 +85,10 @@ export function killProcessTree(pid: number) {
     }
 }
 
-/** The pid of the parent, used to leave a launcher's own process tree alone. */
+/** The pid of the parent, used to leave a launcher's own process tree alone. Windows skips it. */
 export function readParentPid(pid: number): number | undefined {
     if (process.platform === 'win32') {
-        try {
-            const output = execFileSync(
-                'powershell.exe',
-                ['-NoProfile', '-NonInteractive', '-Command', `(Get-CimInstance Win32_Process -Filter "ProcessId=${pid}" -ErrorAction SilentlyContinue).ParentProcessId`],
-                {
-                    encoding: 'utf8',
-                    windowsHide: true,
-                }
-            ).trim();
-            const parent = Number.parseInt(output, 10);
-
-            return Number.isInteger(parent) ? parent : undefined;
-        } catch {
-            return undefined;
-        }
+        return undefined;
     }
 
     try {

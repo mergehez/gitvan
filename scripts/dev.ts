@@ -45,11 +45,17 @@ function isDevServer(pid: number) {
 
 /**
  * A parent that already holds a connection on the port makes the port query list this launcher's own
- * process tree, so the launcher itself, its parent and its children are never candidates.
+ * process tree, so the launcher itself, its parent and its children are never candidates. Windows has
+ * no cheap parent lookup and the app ports cannot belong to an unrelated process there.
  */
 function isOwnProcessTree(pid: number) {
     if (pid === process.pid || pid === process.ppid) {
         return true;
+    }
+
+    // Windows has no cheap parent lookup; the app ports cannot belong to an unrelated process there.
+    if (process.platform === 'win32') {
+        return false;
     }
 
     return readParentPid(pid) === process.pid;
@@ -57,7 +63,10 @@ function isOwnProcessTree(pid: number) {
 
 for (const port of [apiPort, vuePort]) {
     for (const pid of listListeningPids(port)) {
-        if (isOwnProcessTree(pid) || !isDevServer(pid)) {
+        // Windows cannot report a command line cheaply, and these ports belong to this project; the
+        // Vite plugin reaps listeners the same way.
+        const isForeignKey = process.platform !== 'win32' && !isDevServer(pid);
+        if (isOwnProcessTree(pid) || isForeignKey) {
             continue;
         }
 
