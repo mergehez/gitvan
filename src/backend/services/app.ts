@@ -815,23 +815,46 @@ export const app = {
         for (const repo of reposInSandbox) {
             db.removeRepo(repo.id);
         }
-        for (const sandbox of sandboxResetScripts) {
-            const folderPath = join(labsPath, sandbox.folder + '-lab');
-            const scriptPath = join(folderPath, sandbox.script);
-            // The script deletes and recreates `repo` itself, so it runs from the lab folder:
-            // Windows refuses to delete a directory that is the process's own working directory.
-            console.log('running:', process.execPath, [scriptPath], folderPath);
-            await executeCommand({
-                // Electron is its own Node runtime; `node` is not on PATH for app-launched builds.
-                command: process.execPath,
-                args: [scriptPath],
-                cwd: folderPath,
-                env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
-                allowedExitCodes: [0],
-                getErrorToThrow: (stdout, stderr, exitCode) => new Error(stderr.trim() || stdout.trim() || `node exited with code ${exitCode}.`),
-            });
-            const repo = await git.resolveGitRepo(join(folderPath, 'repo'));
-            db.upsertRepo(repo.path, sandbox.folder, groupSandbox!.id);
+        // The fixtures are LF and `main`, independent of the host's Git install: Git for Windows
+        // defaults to CRLF checkouts and a `master` branch, which makes the reset scripts push a
+        // branch that does not exist.
+        const resetEnv = {
+            ...process.env,
+            // Electron is its own Node runtime; `node` is not on PATH for app-launched builds.
+            ELECTRON_RUN_AS_NODE: '1',
+            GIT_CONFIG_COUNT: '2',
+            GIT_CONFIG_KEY_0: 'init.defaultBranch',
+            GIT_CONFIG_VALUE_0: 'main',
+            GIT_CONFIG_KEY_1: 'core.autocrlf',
+            GIT_CONFIG_VALUE_1: 'false',
+        };
+
+        // The labs are independent directories. Recreating them one after another takes longer than
+        // the browser fixture's reset window on Windows, so they run together and only the database
+        // rows are written one at a time.
+        const resetLabs = await Promise.all(
+            sandboxResetScripts.map(async (sandbox) => {
+                const folderPath = join(labsPath, sandbox.folder + '-lab');
+                const scriptPath = join(folderPath, sandbox.script);
+                // The script deletes and recreates `repo` itself, so it runs from the lab folder:
+                // Windows refuses to delete a directory that is the process's own working directory.
+                console.log('running:', process.execPath, [scriptPath], folderPath);
+                await executeCommand({
+                    command: process.execPath,
+                    args: [scriptPath],
+                    cwd: folderPath,
+                    env: resetEnv,
+                    allowedExitCodes: [0],
+                    getErrorToThrow: (stdout, stderr, exitCode) => new Error(stderr.trim() || stdout.trim() || `node exited with code ${exitCode}.`),
+                });
+
+                return { folderPath, folder: sandbox.folder };
+            })
+        );
+
+        const resetRepos = await Promise.all(resetLabs.map((lab) => git.resolveGitRepo(join(lab.folderPath, 'repo'))));
+        for (const [index, repo] of resetRepos.entries()) {
+            db.upsertRepo(repo.path, resetLabs[index]!.folder, groupSandbox!.id);
         }
 
         return buildMutationResult();
