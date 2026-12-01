@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
     closeIntegratedTerminalSession,
     createIntegratedTerminalSession,
+    resolveShellCandidates,
     resizeIntegratedTerminalSession,
     writeIntegratedTerminalSession,
 } from '../../../../electron/integratedTerminal.js';
@@ -72,6 +73,34 @@ afterEach(() => {
 });
 
 describe('shell resolution', () => {
+    it('offers the configured shell, ComSpec and PowerShell on Windows', () => {
+        const originalComSpec = process.env.ComSpec;
+        const originalSystemRoot = process.env.SystemRoot;
+        process.env.ComSpec = 'C:\\Windows\\System32\\cmd.exe';
+        process.env.SystemRoot = 'C:\\Windows';
+
+        try {
+            const candidates = resolveShellCandidates('win32', 'C:\\Tools\\pwsh.exe');
+
+            expect(candidates[0]).toBe('C:\\Tools\\pwsh.exe');
+            expect(candidates).toContain('C:\\Windows\\System32\\cmd.exe');
+            expect(candidates).toContain('C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe');
+            expect(candidates).not.toContain('/bin/zsh');
+        } finally {
+            if (originalComSpec === undefined) delete process.env.ComSpec;
+            else process.env.ComSpec = originalComSpec;
+            if (originalSystemRoot === undefined) delete process.env.SystemRoot;
+            else process.env.SystemRoot = originalSystemRoot;
+        }
+    });
+
+    it('offers the login shells on macOS', () => {
+        const candidates = resolveShellCandidates('darwin');
+
+        expect(candidates).toContain('/bin/zsh');
+        expect(candidates).not.toContain('cmd.exe');
+    });
+
     it.skipIf(!ptyWorks)('falls back to an existing shell when the preferred one is missing', () => {
         const target = createTarget();
 

@@ -1,6 +1,7 @@
 import { existsSync } from 'fs';
 import { spawn, type IPty } from 'node-pty';
 import { homedir } from 'os';
+import { isAbsolute } from 'path';
 import type { IntegratedTerminalEvent, IntegratedTerminalSession } from '../shared/types.js';
 
 type TerminalEventTarget = {
@@ -18,7 +19,8 @@ const terminalSessions = new Map<
 >();
 
 function resolveShellArgs(shellPath: string) {
-    const shellName = shellPath.split('/').pop();
+    const shellName = shellPath.split(/[\\/]/).pop()?.toLowerCase();
+
     return shellName === 'bash' || shellName === 'zsh' ? ['-l'] : [];
 }
 
@@ -32,6 +34,17 @@ function emitData(target: TerminalEventTarget, sessionId: string, data: string) 
         kind: 'data',
         data,
     });
+}
+
+/** The shells to try, in order; Windows uses cmd/PowerShell and POSIX the login shells. */
+export function resolveShellCandidates(platform: NodeJS.Platform, preferredShellPath?: string) {
+    const systemRoot = process.env.SystemRoot || 'C:\\Windows';
+    const candidates =
+        platform === 'win32'
+            ? [preferredShellPath, process.env.ComSpec, `${systemRoot}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe`, 'cmd.exe']
+            : [preferredShellPath, process.env.SHELL, '/bin/zsh', '/bin/bash', '/bin/sh'];
+
+    return candidates.filter((value, index, items): value is string => Boolean(value) && items.indexOf(value) === index);
 }
 
 function emitExit(sessionId: string, exitCode: number) {
@@ -54,10 +67,6 @@ export function createIntegratedTerminalSession(
     preferredShellPath?: string,
     size?: { cols?: number; rows?: number }
 ): IntegratedTerminalSession {
-    if (process.platform === 'win32') {
-        throw new Error('Integrated terminal PTY sessions are not supported on Windows.');
-    }
-
     const sessionId = crypto.randomUUID();
     const terminalCwd = existsSync(cwd) ? cwd : process.cwd() || homedir();
     const env = Object.fromEntries(
@@ -71,11 +80,10 @@ export function createIntegratedTerminalSession(
     let processHandle: IPty | undefined;
     let lastError: unknown;
 
-    const candidates = [preferredShellPath, process.env.SHELL, '/bin/zsh', '/bin/bash', '/bin/sh'].filter((value, index, items): value is string => {
-        return Boolean(value) && items.indexOf(value) === index;
-    });
+    const candidates = resolveShellCandidates(process.platform, preferredShellPath);
     for (const candidate of candidates) {
-        if (candidate.startsWith('/') && !existsSync(candidate)) {
+        // A bare name is resolved from PATH by the spawn; only an absolute path can be probed.
+        if (isAbsolute(candidate) && !existsSync(candidate)) {
             continue;
         }
 
@@ -148,5 +156,6 @@ export function closeIntegratedTerminalSession(ps: { sessionId: string }) {
     }
 
     terminalSessions.delete(ps.sessionId);
-    session.process.kill('SIGHUP');
+    // Windows has no POSIX signals; node-pty's kill() ends the ConPTY process either way.
+    session.process.kill(process.platform === 'win32' ? undefined : 'SIGHUP');
 }
