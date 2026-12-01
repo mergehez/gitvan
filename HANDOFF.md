@@ -192,7 +192,9 @@ component spec and a browser spec.
 | `bun do.ts perf`        | Backend performance baseline (`scripts/perfBaseline.ts`, app-specific)                    |
 
 **Vitest** (`src/mainview/tests/**`, `*.spec.ts`): backend specs sit under `tests/backend/**` even though
-the code is in `src/backend`. `App.real.spec.ts` is excluded on purpose. The default 5 s per-test timeout
+the code is in `src/backend`. `App.real.spec.ts` is excluded on purpose. `tests/setup.ts` pins
+`core.autocrlf=false` and `init.defaultBranch=main` through `GIT_CONFIG_*`, so the suite does not inherit
+Git for Windows defaults (CRLF checkouts, a `master` default branch). The default 5 s per-test timeout
 is a real constraint for git-heavy specs (`tests/backend/services/git/*` spawn git processes); when one
 times out, investigate rather than raising it (`AGENTS.md`).
 

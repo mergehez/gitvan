@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync } from 'fs';
+import { existsSync } from 'fs';
 import { dirname, join, resolve, sep } from 'path';
 import { fileURLToPath } from 'url';
 import { executeCommand } from '../../electronUtils/executeCommand.js';
@@ -817,21 +817,20 @@ export const app = {
         }
         for (const sandbox of sandboxResetScripts) {
             const folderPath = join(labsPath, sandbox.folder + '-lab');
-            const repoPath = join(folderPath, 'repo');
             const scriptPath = join(folderPath, sandbox.script);
-            // The script recreates the repo, but it is spawned with the repo as its cwd.
-            mkdirSync(repoPath, { recursive: true });
-            console.log('running:', process.execPath, [scriptPath], repoPath);
+            // The script deletes and recreates `repo` itself, so it runs from the lab folder:
+            // Windows refuses to delete a directory that is the process's own working directory.
+            console.log('running:', process.execPath, [scriptPath], folderPath);
             await executeCommand({
                 // Electron is its own Node runtime; `node` is not on PATH for app-launched builds.
                 command: process.execPath,
                 args: [scriptPath],
-                cwd: repoPath,
+                cwd: folderPath,
                 env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
                 allowedExitCodes: [0],
                 getErrorToThrow: (stdout, stderr, exitCode) => new Error(stderr.trim() || stdout.trim() || `node exited with code ${exitCode}.`),
             });
-            const repo = await git.resolveGitRepo(repoPath);
+            const repo = await git.resolveGitRepo(join(folderPath, 'repo'));
             db.upsertRepo(repo.path, sandbox.folder, groupSandbox!.id);
         }
 
