@@ -87,9 +87,17 @@ test.describe('file tree windowing', () => {
         // The panel has its final height once the layout settles; a scroll set before that clamps.
         await expect.poll(() => scroller.evaluate((element) => element.scrollHeight > element.clientHeight + 1)).toBe(true);
 
-        await scroller.evaluate((element) => {
-            element.scrollTop = element.scrollHeight;
-        });
+        // The virtualizer's spacer can grow after the first scroll as rows are measured, so a single
+        // `scrollTop = scrollHeight` is no longer the end. Repeated scrolling is what a user does.
+        await expect
+            .poll(async () => {
+                await scroller.evaluate((element) => {
+                    element.scrollTop = element.scrollHeight;
+                });
+
+                return await bulkRow(page, bulkFileCount - 1).isVisible();
+            })
+            .toBe(true);
 
         // The list keeps its full height, so the end of it is reachable.
         await expect(bulkRow(page, bulkFileCount - 1)).toBeVisible();
