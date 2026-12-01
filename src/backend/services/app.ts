@@ -707,7 +707,9 @@ export const app = {
             }
 
             const withoutGitSuffix = normalizedRemoteUrl.replace(/\.git$/i, '');
-            const segments = withoutGitSuffix.split(/[/:]/).filter(Boolean);
+            // A local path can arrive as a Windows path (`C:\work\repo`), so the drive colon and
+            // both separators are boundaries too, not just the URL forms.
+            const segments = withoutGitSuffix.split(/[/\\:]/).filter(Boolean);
             const name = segments[segments.length - 1]?.trim() ?? '';
 
             if (!name) {
