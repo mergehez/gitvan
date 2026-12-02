@@ -258,6 +258,9 @@ times out, investigate rather than raising it (`AGENTS.md`).
   Windows** so the native `better-sqlite3`/`node-pty` binaries in `node_modules` match the packaged
   app. On Windows electron-builder skips `@electron/rebuild` (`npmRebuild: process.platform !== 'win32'`):
   both are N-API builds with win32 prebuilds, so the installer does not need Python or MSVC.
+- `bun run build:electron:win:dir` rebuilds the renderer and packages only the unpacked arm64 app
+  (`--win --arm64 --dir`, no NSIS/installers/blockmaps). Use it for a local Windows run instead of
+  the full release build.
 - `bun do.ts release [--signed] [--notarize]`, `bun do.ts audit`, `bun do.ts perf`. The release script is
   macOS-only (codesign/notary/`/Applications`); a Windows release is an electron-builder run with the
   usual `CSC_LINK`/`CSC_KEY_PASSWORD` Authenticode variables.
