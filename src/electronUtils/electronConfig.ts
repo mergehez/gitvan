@@ -46,6 +46,11 @@ export const electronConfig: Configuration = {
         ],
         icon: 'assets/icon.png',
         artifactName: '${name}-${version}-windows-${arch}.${ext}',
+        signtoolOptions: {
+            // Used whenever a certificate is supplied (CSC_LINK or a store certificate).
+            signingHashAlgorithms: ['sha256'],
+            rfc3161TimeStampServer: 'http://timestamp.digicert.com',
+        },
     },
     nsis: {
         oneClick: false,

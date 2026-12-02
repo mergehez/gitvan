@@ -143,8 +143,50 @@ Preferred environment variables:
 - `ELECTRON_APPLEID`
 - `ELECTRON_APPLEIDPASS`
 
-Windows signing uses electron-builder's Authenticode variables (`CSC_LINK` and `CSC_KEY_PASSWORD`). An
-unsigned installer runs but shows a SmartScreen warning, so sign it before distributing.
+Windows signing uses electron-builder's Authenticode integration. The build signs the app
+executables, the setup and the portable executable, and timestamps them with the RFC 3161 server
+configured in `electronConfig.ts` (`sha256`, DigiCert). An unsigned installer runs but shows a
+SmartScreen warning.
+
+**Option A — exportable `.pfx` (OV certificate):**
+
+```powershell
+$env:CSC_LINK = 'C:\certs\gitvan.pfx'
+$env:CSC_KEY_PASSWORD = 'the-pfx-password'
+bun run build:electron:win
+```
+
+Keep the `.pfx` outside the repository. New CA/B-issued OV/EV certificates usually cannot be
+exported; they live on a hardware token or in a cloud signing service.
+
+**Option B — certificate in the Windows store (EV token):**
+
+Install the token driver, confirm the certificate is in `Cert:\CurrentUser\My`, then add to
+`electronConfig.win.signtoolOptions`:
+
+```ts
+certificateSubjectName: 'Your Company Name',
+// or certificateSha1: '...',
+```
+
+Build on Windows with the token attached; `signtool` may prompt for the token PIN.
+
+**Option C — Azure Trusted Signing (no token):**
+
+Configure `electronConfig.win.azureSignOptions` with `publisherName`, `endpoint`,
+`certificateProfileName` and `codeSigningAccountName`, and set the Entra ID environment variables
+(`AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`). electron-builder invokes
+`Invoke-TrustedSigning` instead of a local certificate.
+
+Verify both the artifacts and the packaged app:
+
+```powershell
+Get-AuthenticodeSignature .\build\gitvan-0.1.1-windows-x64-setup.exe | Format-List
+Get-AuthenticodeSignature .\build\win-unpacked\Gitvan.exe | Format-List
+```
+
+Both should report `Valid`. EV certificates and Azure Trusted Signing give immediate SmartScreen
+reputation; a new OV certificate may still warn until reputation builds.
 
 ## Publishing Recommendation
 

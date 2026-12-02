@@ -263,8 +263,10 @@ times out, investigate rather than raising it (`AGENTS.md`).
   (`--win --arm64 --dir`, no NSIS/installers/blockmaps). Use it for a local Windows run instead of
   the full release build.
 - `bun do.ts release [--signed] [--notarize]`, `bun do.ts audit`, `bun do.ts perf`. The release script is
-  macOS-only (codesign/notary/`/Applications`); a Windows release is an electron-builder run with the
-  usual `CSC_LINK`/`CSC_KEY_PASSWORD` Authenticode variables.
+  macOS-only (codesign/notary/`/Applications`); a Windows release is an electron-builder run with
+  Authenticode signing (`CSC_LINK`/`CSC_KEY_PASSWORD`, a Windows-store certificate via
+  `signtoolOptions.certificateSubjectName`/`certificateSha1`, or `azureSignOptions`). Timestamp and
+  hash defaults live in `electronConfig.ts`.
 - Release is local and gated on `bun run test:validate`; there is no CI (`todos.md` `[NOT_PLANNED] No CI`).
 - Distribution is macOS Apple Silicon and Windows. Windows needs Git for Windows installed and on
   `PATH`; the app reports a friendly error when it cannot start `git`.
