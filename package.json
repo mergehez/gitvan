@@ -20,7 +20,7 @@
     "scripts": {
         "build": "bun install && vite build && bun run build:electron",
         "build:electron": "electron-builder build --config electron.config.js",
-        "build:electron:win": "electron-builder build --config electron.config.js --win",
+        "build:electron:win": "vite build && electron-builder build --config electron.config.js --win",
         "dev": "bun scripts/dev.ts",
         "dev2": "bun scripts/dev.ts --mode desktop",
         "test:ui": "vitest run",
