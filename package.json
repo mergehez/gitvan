@@ -7,7 +7,7 @@
     "config": {
         "appName": "Gitvan",
         "appId": "com.mergesoft.gitvan",
-        "copyright": "Copyright © MergeSoft",
+        "copyright": "Copyright \u00a9 MergeSoft",
         "vuePort": 5177,
         "apiPort": 5176,
         "dbFileName": "gitvan.sqlite"
@@ -21,6 +21,7 @@
         "build": "bun install && vite build && bun run build:electron",
         "build:electron": "electron-builder build --config electron.config.js",
         "build:electron:win": "vite build && electron-builder build --config electron.config.js --win",
+        "build:electron:win:dir": "vite build && electron-builder build --config electron.config.js --win --arm64 --dir",
         "dev": "bun scripts/dev.ts",
         "dev2": "bun scripts/dev.ts --mode desktop",
         "test:ui": "vitest run",
