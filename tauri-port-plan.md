@@ -6,9 +6,12 @@ Vue renderer, the API contract and every user-facing flow stay the same.
 - **Scope:** `src/backend/**`, `src/electron/**`, the runtime parts of `src/electronUtils/**`,
   packaging, and the test harness.
 - **Not in scope:** renderer redesign, new features, switching from the `git` CLI to libgit2.
-- **Estimate:** 90–140 agent-hours typical, 50–80 aggressive. See §7.
+- **Strategy:** a disposable `rust-port` branch. Nothing has to survive the experiment — delete the
+  Electron/Express/TypeScript file as soon as its Rust replacement exists. `main` stays intact, so
+  rollback is `git checkout main`, not a compatibility layer.
+- **Estimate:** 85–130 agent-hours typical, 45–75 aggressive. See §7.
 - **Success:** all 29 Playwright specs pass in browser mode against the Rust backend, the packaged
-  app passes the smoke checklist, and `src/backend` / `src/electron` are deleted.
+  app passes the smoke checklist, and `src/backend` / `src/electron` are gone from the branch.
 
 ---
 
@@ -49,6 +52,10 @@ Tauri 2 app
 
 The renderer keeps speaking the same API. It never gains filesystem, shell or HTTP plugin access.
 
+Because the branch is disposable there is **no dual runtime**: no feature flag, no adapter that
+keeps the TS backend alive, no preservation work. Each module is replaced and deleted, and the only
+thing that must stay green is the suite.
+
 ---
 
 ## 3. Architecture decisions
@@ -57,8 +64,9 @@ Lock these before writing code; changing them later costs days.
 
 | # | Decision | Rationale |
 | --- | --- | --- |
+| D0 | **Throwaway branch.** `rust-port` replaces and deletes modules; `main` is untouched. | git is the rollback; preservation would only add coexistence code. |
 | D1 | **Freeze the wire contract.** `POST /api/<method>` with JSON params, `{ "error": "..." }` on failure, empty body for void, `AppMutationApi` keeps its "only what changed" shape and key-presence semantics. | The renderer's `applyMutation` merges on key presence; `null` vs absent breaks views silently. |
-| D2 | **Two front doors, one service layer.** Tauri `invoke("api:<method>")` and `axum POST /api/:method` both call `service::dispatch`. | Packaged app uses invoke; browser dev and Playwright keep HTTP. |
+| D2 | **Two front doors, one service layer.** Tauri `invoke("api:<method>")` and `axum POST /api/:method` both call `service::dispatch`. | Packaged app uses invoke; browser dev and Playwright use HTTP. They never run at once. |
 | D3 | **Keep `/health`.** | `playwright.config.ts` boots `bun run dev` and waits on it. |
 | D4 | **Keep `window.electronAPI` as a shim.** Implement `invoke`, `onNativeCommand`, `sendDiagnostic` over `@tauri-apps/api`. `createAppClientPpc` and every composable stay untouched. | `App.vue` already calls `window.electronAPI?.onNativeCommand?.()`; `appClient.ts` only needs its type source updated. |
 | D5 | **Method registry in Rust, generated TS.** A `xtask` emits `src/shared/apiMethods.ts` and the request/result types (via `ts-rs`); CI fails if the committed file is stale. | The current regex-on-`export const app` generator (`src/electronUtils/vite-plugin.ts`) cannot survive the port. |
@@ -80,8 +88,22 @@ process tree** on timeout/disconnect.
 
 ## 4. Phase 0 — Rust backend behind the frozen contract
 
-Keep Electron as the shell for this phase. The backend becomes a Rust service; the renderer and the
-Playwright suite do not change.
+Electron is deleted on the branch, not preserved. During this phase the app runs in browser mode:
+`bun run dev` starts Vite and the axum server, and Vite proxies `/api` and `/health`. The Vue
+renderer and the 29 specs are the harness; no Electron code survives into Phase 1.
+
+### 4.0 Walking skeleton first (timebox ~10h)
+
+Prove the risky path before building breadth:
+
+```
+bootstrap → selectRepo → getChanges → getFileDiff → stageFile → commit
+```
+
+through axum and the Vite proxy, then run `changes-view-chrome`, `commit-end-to-end` and
+`large-diff` against it. If those flows and a large diff render pass, the other ~80 handlers are
+mechanical. If the contract does not line up, stop here — that is already the answer to "can this be
+done easily", at ~1 day of cost.
 
 | ID | Workstream | Typical | Aggressive |
 | --- | --- | --- | --- |
@@ -95,17 +117,21 @@ Playwright suite do not change.
 | P7 | Auth + OAuth (keyring, DPAPI, device flow, user lookup) | 4–7 | 2–4 |
 | P8 | Parity harness: contract snapshots, parser unit tests, e2e triage | 8–14 | 5–8 |
 
-**Sequential sum: 55–85h.** With P0–P3 in parallel and P4–P6 split, the critical path is ~30–45h;
-realistic delivery including integration is **45–70h**.
+**Sequential sum: 55–85h** for one worker. With P0–P3 in parallel and P4–P6 split, the critical path
+is ~30–45h and delivery lands at **40–65h**. Sequentially, expect the high end.
 
 ### P0 build wiring
 
-- `tauri.conf.json`: `frontendDist` = Vite `dist`, `devUrl` = `http://127.0.0.1:5177`.
+- Delete `src/electron/**`, `src/electronUtils/mainProloadHelpers.ts` and the Express mount in
+  `browserOnlyHelpers.ts` on the branch; keep the Vite proxy idea, not the Electron bridge.
+- `scripts/dev.ts`: spawn `cargo run -p gitvan-server` beside Vite instead of the in-process Express
+  mount, same port flags and same reap behaviour.
 - Vite dev proxy: `/api` and `/health` → `http://127.0.0.1:5176` (avoids CORS in browser mode).
-- Keep `GITVAN_API_PORT` / `GITVAN_VUE_PORT` and the defaults 5176/5177 so `scripts/dev.ts` and
-  `playwright.config.ts` keep working.
-- Keep the `test:e2e` flow: reap ports → Vite → Playwright waits on `/health`.
+- Keep `GITVAN_API_PORT` / `GITVAN_VUE_PORT` and the defaults 5176/5177 so `playwright.config.ts`
+  and the port reaper keep working.
+- Keep the `test:e2e` flow: reap ports → Vite + axum → Playwright waits on `/health`.
 - Loopback only. No auth token needed, same as today, but bind explicitly to `127.0.0.1`.
+- `tauri.conf.json` is Phase 1; Phase 0 needs no Tauri project until the backend is green.
 
 ### P8 contract snapshot (do this first, it is the oracle)
 
@@ -137,8 +163,9 @@ Only start after Phase 0 passes the parity gates.
 
 ### T1 renderer shim
 
-`App.vue` consumes `window.electronAPI.onNativeCommand`; `appClient.ts` imports
-`AppClientRequestApi` from `src/electron/main.ts`. Only two renderer touch points:
+`App.vue` consumes `window.electronAPI.onNativeCommand`; `appClient.ts` currently imports
+`AppClientRequestApi` from `src/electron/main.ts`, which Phase 0 deletes. Only two renderer touch
+points:
 
 1. `src/mainview/tauriShim.ts` — install `window.electronAPI` before `createApp`:
    - `invoke(name, params)` → `invoke("api:" + name, { params })`
@@ -193,10 +220,17 @@ the existing items. Keep accelerators identical.
 
 | Scope | Typical | Aggressive |
 | --- | --- | --- |
-| Phase 0 (Rust backend, Electron kept) | 45–70h | 25–35h |
+| Phase 0 (Rust backend, Electron deleted on branch) | 40–65h | 22–32h |
 | Phase 1 (Tauri shell + packaging) | 40–70h | 25–45h |
 | Windows parity | +15–25h | +10–15h |
-| **Total** | **90–140h** | **50–80h** |
+| **Total** | **85–130h** | **45–75h** |
+
+Phase 0/1 figures assume the parallel waves in §10; a single sequential agent should plan for the
+sum, not the critical path.
+
+The disposable-branch strategy is worth ~5–10h versus the coexistence plan: no dual backend, no
+feature flag, no preservation work, no compatibility shim. It also makes the estimate cheaper to
+*test* — an abandoned branch costs only the spike.
 
 Calendar, assuming a build/test loop from day one:
 
@@ -227,6 +261,19 @@ Do not advance a phase until the prior gate is green.
 Layout/perf on WKWebView is the gate that can invalidate Phase 1 entirely. Run the `large-diff` and
 `file-tree-windowing` specs manually in the packaged app **before** committing to Tauri.
 
+### Kill criteria
+
+Run the spike against a clock. The branch is disposable, so abandoning is cheap and should have a
+stated trigger rather than a feeling.
+
+| Checkpoint | If this is not true | Action |
+| --- | --- | --- |
+| Slice 0 (~10h) | bootstrap/changes/diff/stage/commit do not round-trip through axum | stop — the port is not "easy" |
+| ~25h | P0–P3 compile and at least one spec is green | reassess scope before writing parsers |
+| ~50h | at least half of the 29 specs pass | abandon; the remaining edges are not mechanical |
+| Before Phase 1 | `large-diff` / `file-tree-windowing` are not visibly worse in WKWebView | keep Electron |
+| Phase 1 (+~40h) | packaged app commits, pushes and opens a terminal | abandon |
+
 ---
 
 ## 9. Risks
@@ -247,7 +294,8 @@ Layout/perf on WKWebView is the gate that can invalidate Phase 1 entirely. Run t
 
 ## 10. Execution order
 
-**Wave 1 (parallel):** P0 scaffold/transport · P1 contract · P2 database · P3 git-common
+**Slice 0:** walking skeleton (bootstrap → changes → diff → stage → commit), ~10h.
+**Wave 1 (parallel):** P0 transport · P1 contract · P2 database · P3 git-common
 **Wave 2 (parallel):** P4 parsers · P5 git ops · P7 auth/oauth
 **Wave 3:** P6 handlers (needs P1 + P2 + P5)
 **Wave 4:** P8 parity triage, continuously from Wave 1
@@ -258,21 +306,25 @@ edit the contract independently.
 
 ---
 
-## 11. Cutover and rollback
+## 11. Branch strategy and rollback
 
-- Develop on a branch; keep `src/backend` working until G2.
-- Behind an env flag (`GITVAN_BACKEND=rust`) if both need to coexist during P8.
-- Delete `src/backend`, `src/electron`, and the runtime parts of `src/electronUtils` in **one** commit
-  after G2/G4.
-- Remove deps: `express`, `better-sqlite3`, `node-pty`, `electron`, `electron-builder`,
-  `@types/better-sqlite3`, `@types/express`, `wait-on`.
-- Rollback = revert the cutover commit; the database was never converted, so no data repair.
+- Branch `rust-port` from `main`. `main` keeps the working Electron app and is never modified
+  during the experiment.
+- Replace-and-delete per module: when `git-changes` has a Rust equivalent with green parser tests,
+  delete `git-changes.ts` on the branch. No flag, no dual implementation, no adapter.
+- Keep the renderer, the 29 Playwright specs and the `sandbox/*-lab` fixtures: they are the oracle,
+  not porting targets.
+- The TS backend can be deleted entirely once G2 is green; Phase 1 only adds the shell.
+- Remove deps in the final commit: `express`, `better-sqlite3`, `node-pty`, `electron`,
+  `electron-builder`, `@types/better-sqlite3`, `@types/express`, `wait-on`.
+- Rollback: `git checkout main` or delete the branch. The database was never converted, so nothing to
+  repair. Do not merge until G4–G6 are green.
 
 ---
 
 ## 12. Docs and cleanup
 
-When the cutover lands, update in the same commit:
+When the port lands, update in the same commit:
 
 - `HANDOFF.md` — runtime shape, request path, commands, known problems, repo map.
 - `AGENTS.md` — Electron references, packaging rules, test harness.
@@ -281,7 +333,8 @@ When the cutover lands, update in the same commit:
 - `playwright.config.ts` — only if the dev command changes.
 - `todos.md` — close the entries that this invalidates.
 
-Add this file to the `HANDOFF.md` repository map so the next session finds it.
+Add this file to the `HANDOFF.md` repository map so the next session finds it. If the spike is
+abandoned, none of this applies — delete the branch and leave the docs on `main` alone.
 
 ---
 
@@ -338,3 +391,7 @@ The ranges above come from the audited surface in §1: 5,643 LOC backend + 8,114
 456 LOC native + ~800 LOC plumbing, 86 handlers, 34 git subcommands, 29 Playwright specs. The test
 line is deliberately excluded from hand-porting; the browser suite is the oracle. If the suite is
 rewritten instead, add 30–50h.
+
+A disposable branch removes the coexistence plan's ~5–10h (flag, dual backend, preservation) and,
+more importantly, caps the downside: the spike can be abandoned at any checkpoint in §8 for the cost
+of the work done so far, with `main` untouched.
