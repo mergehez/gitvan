@@ -41,6 +41,7 @@ const electron = vi.hoisted(() => {
         },
         ipcMain: { handle: vi.fn(), on: vi.fn(), removeHandler: vi.fn(), removeAllListeners: vi.fn() },
         Menu: { setApplicationMenu: vi.fn(), buildFromTemplate: vi.fn((template: unknown) => ({ template })) },
+        nativeTheme: { themeSource: 'system' },
         screen: {
             getCursorScreenPoint: vi.fn().mockReturnValue({ x: 0, y: 0 }),
             getDisplayNearestPoint: vi.fn().mockReturnValue({ workAreaSize: { width: 2560, height: 1440 } }),
@@ -55,6 +56,7 @@ vi.mock('electron', () => ({
     BrowserWindow: electron.BrowserWindow,
     ipcMain: electron.ipcMain,
     Menu: electron.Menu,
+    nativeTheme: electron.nativeTheme,
     screen: electron.screen,
     dialog: electron.dialog,
     shell: electron.shell,
@@ -185,6 +187,7 @@ describe('createElectronHelpers.createWindow', () => {
             width: 1440,
             height: 1440,
             titleBarStyle: 'default',
+            backgroundColor: '#0d1016',
             webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: false },
         });
         expect(options.webPreferences.preload.endsWith('preload.cjs')).toBe(true);
@@ -299,6 +302,14 @@ describe('createElectronHelpers.createWindow', () => {
 
         expect(electron.app.on.mock.calls.map(([event]) => event).sort()).toEqual(['second-instance', 'will-quit', 'window-all-closed']);
         expect(electron.app.requestSingleInstanceLock).toHaveBeenCalled();
+    });
+
+    it('forces the dark native theme so the window chrome matches the renderer', async () => {
+        const { opts } = makeOptions();
+
+        await runCreateWindow(opts);
+
+        expect(electron.nativeTheme.themeSource).toBe('dark');
     });
 
     it('hands a second launch to the open window instead of starting a second backend', async () => {

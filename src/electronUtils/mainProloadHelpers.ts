@@ -2,7 +2,7 @@
 // this file shouldn't contain project-specific logic. It should only contain generic helpers for Electron apps that use a backend server and a frontend built with Vite.
 // we should be able to copy this file into another project and use it without any modifications.
 
-import { app, BrowserWindow, ipcMain, Menu, screen } from 'electron';
+import { app, BrowserWindow, ipcMain, Menu, nativeTheme, screen } from 'electron';
 import { existsSync } from 'fs';
 import { createRequire } from 'module';
 import { dirname, join } from 'path';
@@ -114,6 +114,8 @@ export function createElectronHelpers<AppServiceType extends Record<string, any>
             width,
             height: height,
             titleBarStyle: 'default',
+            // The renderer is dark-only; this is `--bg0` so the first paint is not white.
+            backgroundColor: '#0d1016',
             webPreferences: {
                 preload: join(__dirname, 'preload.cjs'),
                 contextIsolation: true,
@@ -149,6 +151,10 @@ export function createElectronHelpers<AppServiceType extends Record<string, any>
 
     /** `loadBackend` is the sibling backend bundle by default; a test injects a stand-in that resolves at once. */
     function start(loadBackend?: () => { ready?: Promise<void> }) {
+        // The renderer has no light theme; make the native title bar, menus and dialogs follow it
+        // instead of a light OS preference.
+        nativeTheme.themeSource = 'dark';
+
         const _require = createRequire(typeof __filename !== 'undefined' ? __filename : import.meta.url);
         const load = loadBackend ?? (() => _require('./backend.cjs') as { ready?: Promise<void> });
 

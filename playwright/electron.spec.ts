@@ -59,6 +59,9 @@ test.describe('the Electron shell', () => {
 
         const title = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getTitle());
         expect(title).toBe('Gitvan');
+
+        // The renderer has no light theme; the native title bar must follow it.
+        expect(await app.evaluate(({ nativeTheme }) => nativeTheme.themeSource)).toBe('dark');
     });
 
     test('installs the application menu with its settings accelerator', async () => {
