@@ -253,7 +253,8 @@ times out, investigate rather than raising it (`AGENTS.md`).
 
 - `bun run build` = `bun install` + `vite build` (renderer → `dist/`) + `bun run build:electron`
   (electron-builder, `electron.config.js` → `src/electronUtils/electronConfig.ts`). The config declares
-  a macOS arm64 DMG and a Windows NSIS installer (x64 + arm64, `assets/icon.png`).
+  a macOS arm64 DMG and Windows x64/arm64 artifacts: an NSIS setup (`…-setup.exe`) and a portable
+  single executable (`…-portable.exe`), with `assets/icon.png`.
   `bun run build:electron:win` rebuilds the renderer and forces the Windows target; run it **on
   Windows** so the native `better-sqlite3`/`node-pty` binaries in `node_modules` match the packaged
   app. On Windows electron-builder skips `@electron/rebuild` (`npmRebuild: process.platform !== 'win32'`):

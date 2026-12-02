@@ -91,7 +91,7 @@ bun run build:electron:win
 ```
 
 This runs electron-builder with the `win` target (NSIS, x64 + arm64) from `src/electronUtils/electronConfig.ts`
-and writes the installer to `build/`. `bun run build` (renderer + host-platform installer) also works when
+and writes the setup and portable executables to `build/`. `bun run build` (renderer + host-platform installer) also works when
 run on Windows.
 
 ## Release Hygiene

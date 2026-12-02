@@ -39,6 +39,10 @@ export const electronConfig: Configuration = {
                 target: 'nsis',
                 arch: ['x64', 'arm64'],
             },
+            {
+                target: 'portable',
+                arch: ['x64', 'arm64'],
+            },
         ],
         icon: 'assets/icon.png',
         artifactName: '${name}-${version}-windows-${arch}.${ext}',
@@ -47,6 +51,10 @@ export const electronConfig: Configuration = {
         oneClick: false,
         perMachine: false,
         allowToChangeInstallationDirectory: true,
+        artifactName: '${name}-${version}-windows-${arch}-setup.${ext}',
+    },
+    portable: {
+        artifactName: '${name}-${version}-windows-${arch}-portable.${ext}',
     },
     nodeGypRebuild: false,
     // better-sqlite3 and node-pty are N-API builds with win32 prebuilds. The source rebuild would

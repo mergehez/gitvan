@@ -220,7 +220,7 @@ bun install
 bun run build:electron:win
 ```
 
-The NSIS installer (x64 and arm64) is written to `build/`.
+The NSIS setup and a portable single executable (x64 and arm64) are written to `build/`.
 
 ### Build A macOS Release
 
