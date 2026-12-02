@@ -151,10 +151,6 @@ export function createElectronHelpers<AppServiceType extends Record<string, any>
 
     /** `loadBackend` is the sibling backend bundle by default; a test injects a stand-in that resolves at once. */
     function start(loadBackend?: () => { ready?: Promise<void> }) {
-        // The renderer has no light theme; make the native title bar, menus and dialogs follow it
-        // instead of a light OS preference.
-        nativeTheme.themeSource = 'dark';
-
         const _require = createRequire(typeof __filename !== 'undefined' ? __filename : import.meta.url);
         const load = loadBackend ?? (() => _require('./backend.cjs') as { ready?: Promise<void> });
 
@@ -185,6 +181,10 @@ export function createElectronHelpers<AppServiceType extends Record<string, any>
         });
 
         app.whenReady().then(async () => {
+            // Windows only applies the immersive dark title bar when the theme is dark before the
+            // first window is created, and nativeTheme is only initialized once the app is ready.
+            nativeTheme.themeSource = 'dark';
+
             console.log('Starting backend server...');
             await (async (): Promise<void> => {
                 const mod = load();
